@@ -284,21 +284,20 @@ function MarketingApp() {
   }
 
   if (tab === 'video') {
-    return (
-      <SafeAreaView
-        edges={['top', 'bottom']}
-        style={{
-          flex: 1,
-          backgroundColor: C.background,
-        }}
-      >
-        <VideoStudioScreen
-          onBack={() => setTab('home')}
-          onSave={() => {}}
-        />
-      </SafeAreaView>
-    );
-  }
+  return (
+    <>
+      <StatusBar
+        barStyle={C.barStyle}
+        backgroundColor={C.background}
+      />
+
+      <VideoStudioScreen
+        onBack={() => setTab('home')}
+        onSave={() => {}}
+      />
+    </>
+  );
+}
 
   return (
     <SafeAreaView
