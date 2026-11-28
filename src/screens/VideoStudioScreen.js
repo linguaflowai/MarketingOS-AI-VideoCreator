@@ -1,7 +1,5 @@
-
 import React, { useState } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   View,
   Text,
@@ -12,21 +10,13 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@marketingos_video_drafts';
+import { useColors } from '../theme/ThemeContext';
 
-const COLORS = {
-  background: '#0B0D16',
-  surface: '#151927',
-  surfaceLight: '#20263A',
-  primary: '#8067FF',
-  secondary: '#22D3C5',
-  text: '#FFFFFF',
-  muted: '#9AA3B8',
-  border: '#30374D',
-  danger: '#F06B79',
-};
+const STORAGE_KEY = '@marketingos_video_drafts';
 
 const PLATFORMS = ['TikTok', 'Instagram', 'YouTube'];
 
@@ -37,6 +27,24 @@ const FORMATS = [
 ];
 
 export default function VideoStudioScreen({ onBack, onSave }) {
+  const C = useColors();
+
+  const colors = {
+    background: C.background,
+    surface: C.card,
+    surfaceLight: C.background,
+    primary: C.accent,
+    secondary: C.accent,
+    text: C.text,
+    muted: C.textMuted,
+    border: C.cardBorder,
+    danger: '#F06B79',
+    selectedBackground: C.accentSoft,
+    selectedText: C.accentText,
+  };
+
+  const styles = createStyles(colors);
+
   const [title, setTitle] = useState('');
   const [platform, setPlatform] = useState('TikTok');
   const [format, setFormat] = useState('9:16');
@@ -163,7 +171,10 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      edges={['top', 'bottom']}
+      style={styles.safeArea}
+    >
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -203,7 +214,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
           <TextInput
             style={styles.input}
             placeholder="Zum Beispiel: Linguaflow Produktvideo"
-            placeholderTextColor={COLORS.muted}
+            placeholderTextColor={colors.muted}
             value={title}
             onChangeText={setTitle}
             maxLength={100}
@@ -245,7 +256,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             <TextInput
               style={styles.scriptInput}
               placeholder="Schreibe hier deinen Videotext..."
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               value={script}
               onChangeText={setScript}
               multiline
@@ -293,7 +304,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
                   updateScene(scene.id, 'title', value)
                 }
                 placeholder="Szenentitel"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
               />
 
               <TextInput
@@ -303,7 +314,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
                   updateScene(scene.id, 'description', value)
                 }
                 placeholder="Was soll in dieser Szene passieren?"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 multiline
                 textAlignVertical="top"
               />
@@ -356,256 +367,258 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  backButton: {
-    paddingVertical: 8,
-    paddingRight: 12,
-  },
-  backText: {
-    color: COLORS.secondary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  headerTitleContainer: {
-    marginLeft: 8,
-  },
-  headerTitle: {
-    color: COLORS.text,
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  headerSubtitle: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  content: {
-    padding: 18,
-    paddingBottom: 45,
-  },
-  introCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 25,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  introTitle: {
-    color: COLORS.text,
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  introDescription: {
-    color: COLORS.muted,
-    fontSize: 14,
-    lineHeight: 21,
-  },
-  sectionTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 12,
-    marginTop: 8,
-  },
-  input: {
-    backgroundColor: COLORS.surface,
-    color: COLORS.text,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 15,
-    fontSize: 14,
-    marginBottom: 22,
-  },
-  choiceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 9,
-    marginBottom: 22,
-  },
-  formatContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 9,
-    marginBottom: 22,
-  },
-  choiceButton: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 11,
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  choiceButtonSelected: {
-    backgroundColor: '#29234D',
-    borderColor: COLORS.primary,
-  },
-  choiceText: {
-    color: COLORS.muted,
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  choiceTextSelected: {
-    color: COLORS.text,
-  },
-  editorCard: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 15,
-    marginBottom: 22,
-  },
-  fieldLabel: {
-    color: COLORS.muted,
-    fontSize: 13,
-    marginBottom: 12,
-  },
-  scriptInput: {
-    minHeight: 145,
-    color: COLORS.text,
-    fontSize: 14,
-    lineHeight: 22,
-  },
-  characterCount: {
-    color: COLORS.muted,
-    textAlign: 'right',
-    fontSize: 11,
-    marginTop: 10,
-  },
-  sceneHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  addButton: {
-    backgroundColor: '#29234D',
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    borderRadius: 9,
-    paddingVertical: 9,
-    paddingHorizontal: 13,
-  },
-  addButtonText: {
-    color: COLORS.text,
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  sceneCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 13,
-    padding: 15,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  sceneCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  sceneNumber: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  deleteText: {
-    color: COLORS.danger,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  sceneTitleInput: {
-    backgroundColor: COLORS.surfaceLight,
-    borderRadius: 8,
-    color: COLORS.text,
-    padding: 12,
-    fontSize: 14,
-    marginBottom: 10,
-  },
-  sceneDescriptionInput: {
-    backgroundColor: COLORS.surfaceLight,
-    borderRadius: 8,
-    color: COLORS.text,
-    padding: 12,
-    fontSize: 13,
-    minHeight: 85,
-    lineHeight: 20,
-  },
-  summaryCard: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 17,
-    marginTop: 15,
-    marginBottom: 20,
-  },
-  summaryTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 15,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  summaryLabel: {
-    color: COLORS.muted,
-    fontSize: 13,
-  },
-  summaryValue: {
-    color: COLORS.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  saveButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 13,
-    padding: 17,
-    alignItems: 'center',
-    marginTop: 5,
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  saveButtonText: {
-    color: COLORS.text,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  footerText: {
-    color: COLORS.muted,
-    textAlign: 'center',
-    fontSize: 11,
-    marginTop: 25,
-  },
-});
+function createStyles(COLORS) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: COLORS.background,
+    },
+    container: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 18,
+      paddingVertical: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+    },
+    backButton: {
+      paddingVertical: 8,
+      paddingRight: 12,
+    },
+    backText: {
+      color: COLORS.secondary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    headerTitleContainer: {
+      marginLeft: 8,
+    },
+    headerTitle: {
+      color: COLORS.text,
+      fontSize: 20,
+      fontWeight: '800',
+    },
+    headerSubtitle: {
+      color: COLORS.muted,
+      fontSize: 12,
+      marginTop: 2,
+    },
+    content: {
+      padding: 18,
+      paddingBottom: 45,
+    },
+    introCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: 16,
+      padding: 20,
+      marginBottom: 25,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    introTitle: {
+      color: COLORS.text,
+      fontSize: 22,
+      fontWeight: '800',
+      marginBottom: 8,
+    },
+    introDescription: {
+      color: COLORS.muted,
+      fontSize: 14,
+      lineHeight: 21,
+    },
+    sectionTitle: {
+      color: COLORS.text,
+      fontSize: 16,
+      fontWeight: '700',
+      marginBottom: 12,
+      marginTop: 8,
+    },
+    input: {
+      backgroundColor: COLORS.surface,
+      color: COLORS.text,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: 12,
+      padding: 15,
+      fontSize: 14,
+      marginBottom: 22,
+    },
+    choiceRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 9,
+      marginBottom: 22,
+    },
+    formatContainer: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 9,
+      marginBottom: 22,
+    },
+    choiceButton: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: 11,
+      paddingVertical: 12,
+      paddingHorizontal: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    choiceButtonSelected: {
+      backgroundColor: COLORS.selectedBackground,
+      borderColor: COLORS.primary,
+    },
+    choiceText: {
+      color: COLORS.muted,
+      fontSize: 13,
+      fontWeight: '600',
+      textAlign: 'center',
+      lineHeight: 19,
+    },
+    choiceTextSelected: {
+      color: COLORS.selectedText,
+    },
+    editorCard: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: 14,
+      padding: 15,
+      marginBottom: 22,
+    },
+    fieldLabel: {
+      color: COLORS.muted,
+      fontSize: 13,
+      marginBottom: 12,
+    },
+    scriptInput: {
+      minHeight: 145,
+      color: COLORS.text,
+      fontSize: 14,
+      lineHeight: 22,
+    },
+    characterCount: {
+      color: COLORS.muted,
+      textAlign: 'right',
+      fontSize: 11,
+      marginTop: 10,
+    },
+    sceneHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 12,
+    },
+    addButton: {
+      backgroundColor: COLORS.selectedBackground,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 9,
+      paddingVertical: 9,
+      paddingHorizontal: 13,
+    },
+    addButtonText: {
+      color: COLORS.selectedText,
+      fontWeight: '700',
+      fontSize: 12,
+    },
+    sceneCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: 13,
+      padding: 15,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    sceneCardHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 14,
+    },
+    sceneNumber: {
+      color: COLORS.secondary,
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 1,
+    },
+    deleteText: {
+      color: COLORS.danger,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    sceneTitleInput: {
+      backgroundColor: COLORS.surfaceLight,
+      borderRadius: 8,
+      color: COLORS.text,
+      padding: 12,
+      fontSize: 14,
+      marginBottom: 10,
+    },
+    sceneDescriptionInput: {
+      backgroundColor: COLORS.surfaceLight,
+      borderRadius: 8,
+      color: COLORS.text,
+      padding: 12,
+      fontSize: 13,
+      minHeight: 85,
+      lineHeight: 20,
+    },
+    summaryCard: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: 14,
+      padding: 17,
+      marginTop: 15,
+      marginBottom: 20,
+    },
+    summaryTitle: {
+      color: COLORS.text,
+      fontSize: 16,
+      fontWeight: '800',
+      marginBottom: 15,
+    },
+    summaryRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+    },
+    summaryLabel: {
+      color: COLORS.muted,
+      fontSize: 13,
+    },
+    summaryValue: {
+      color: COLORS.text,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    saveButton: {
+      backgroundColor: COLORS.primary,
+      borderRadius: 13,
+      padding: 17,
+      alignItems: 'center',
+      marginTop: 5,
+    },
+    disabledButton: {
+      opacity: 0.6,
+    },
+    saveButtonText: {
+      color: COLORS.text,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    footerText: {
+      color: COLORS.muted,
+      textAlign: 'center',
+      fontSize: 11,
+      marginTop: 25,
+    },
+  });
+}
