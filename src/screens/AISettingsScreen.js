@@ -36,7 +36,7 @@ const PROVIDER_LIST = [
 ];
 
 export default function AISettingsScreen({ onBack }) {
-  const colors = useColors();
+  const C = useColors();
 
   const [selectedProvider, setSelectedProvider] = useState('gemini');
   const [apiKey, setApiKey] = useState('');
@@ -45,16 +45,6 @@ export default function AISettingsScreen({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-
-  const C = {
-    background: colors.background,
-    surface: colors.surface,
-    text: colors.text,
-    muted: colors.muted,
-    primary: colors.primary,
-    border: colors.border,
-    input: colors.input || colors.surface,
-  };
 
   useEffect(() => {
     loadKeys();
@@ -157,7 +147,8 @@ export default function AISettingsScreen({ onBack }) {
       ]
     );
   }
-    async function testConnection() {
+
+  async function testConnection() {
     const trimmedKey = apiKey.trim();
 
     if (!trimmedKey) {
@@ -183,7 +174,7 @@ export default function AISettingsScreen({ onBack }) {
             },
           }
         );
-      } else if (selectedProvider === 'groq') {
+      } else {
         response = await fetch(
           'https://api.groq.com/openai/v1/models',
           {
@@ -193,18 +184,16 @@ export default function AISettingsScreen({ onBack }) {
             },
           }
         );
-      } else {
-        throw new Error('Dieser Anbieter wird nicht unterstützt.');
       }
 
       if (response.ok) {
         Alert.alert(
           'Verbindung erfolgreich',
-          `Die Verbindung zu ${
+          `Der API-Schlüssel für ${
             PROVIDER_LIST.find(
               provider => provider.id === selectedProvider
-            )?.name || selectedProvider
-          } funktioniert. Dein API-Schlüssel wurde akzeptiert.`
+            )?.name
+          } wurde akzeptiert.`
         );
       } else {
         let errorMessage = '';
@@ -222,12 +211,12 @@ export default function AISettingsScreen({ onBack }) {
         if (response.status === 401 || response.status === 403) {
           Alert.alert(
             'API-Schlüssel nicht akzeptiert',
-            'Der Anbieter hat den Schlüssel abgelehnt. Bitte überprüfe ihn.'
+            'Bitte überprüfe deinen API-Schlüssel.'
           );
         } else if (response.status === 429) {
           Alert.alert(
             'Limit erreicht',
-            'Der Anbieter meldet ein Rate-Limit oder ein ausgeschöpftes Kontingent. Das bedeutet nicht automatisch, dass dein API-Schlüssel falsch ist.'
+            'Der Anbieter meldet ein Rate-Limit oder ein ausgeschöpftes Kontingent. Dein Schlüssel muss deshalb nicht falsch sein.'
           );
         } else {
           Alert.alert(
@@ -241,7 +230,7 @@ export default function AISettingsScreen({ onBack }) {
       Alert.alert(
         'Verbindungsfehler',
         error?.message ||
-          'Bitte überprüfe deine Internetverbindung und versuche es erneut.'
+          'Bitte überprüfe deine Internetverbindung.'
       );
     } finally {
       setTesting(false);
@@ -281,7 +270,10 @@ export default function AISettingsScreen({ onBack }) {
           onPress={onBack}
           style={[
             styles.backButton,
-            { backgroundColor: C.surface },
+            {
+              backgroundColor: C.card,
+              borderColor: C.cardBorder,
+            },
           ]}
         >
           <Text style={[styles.backText, { color: C.text }]}>
@@ -295,8 +287,7 @@ export default function AISettingsScreen({ onBack }) {
 
         <View style={styles.headerSpacer} />
       </View>
-
-      <ScrollView
+        <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
@@ -305,7 +296,7 @@ export default function AISettingsScreen({ onBack }) {
             KI-Anbieter verbinden
           </Text>
 
-          <Text style={[styles.description, { color: C.muted }]}>
+          <Text style={[styles.description, { color: C.textMuted }]}>
             Verbinde deinen eigenen KI-Account mit MarketingOS AI.
             Du verwendest deinen persönlichen API-Schlüssel.
           </Text>
@@ -325,8 +316,8 @@ export default function AISettingsScreen({ onBack }) {
               style={[
                 styles.providerCard,
                 {
-                  backgroundColor: C.surface,
-                  borderColor: active ? C.primary : C.border,
+                  backgroundColor: C.card,
+                  borderColor: active ? C.accent : C.cardBorder,
                   borderWidth: active ? 2 : 1,
                 },
               ]}
@@ -344,7 +335,7 @@ export default function AISettingsScreen({ onBack }) {
                 <Text
                   style={[
                     styles.providerDescription,
-                    { color: C.muted },
+                    { color: C.textMuted },
                   ]}
                 >
                   {provider.description}
@@ -355,7 +346,7 @@ export default function AISettingsScreen({ onBack }) {
                 style={[
                   styles.radioOuter,
                   {
-                    borderColor: active ? C.primary : C.muted,
+                    borderColor: active ? C.accent : C.textMuted,
                   },
                 ]}
               >
@@ -363,7 +354,7 @@ export default function AISettingsScreen({ onBack }) {
                   <View
                     style={[
                       styles.radioInner,
-                      { backgroundColor: C.primary },
+                      { backgroundColor: C.accent },
                     ]}
                   />
                 )}
@@ -380,8 +371,8 @@ export default function AISettingsScreen({ onBack }) {
           style={[
             styles.keyCard,
             {
-              backgroundColor: C.surface,
-              borderColor: C.border,
+              backgroundColor: C.card,
+              borderColor: C.cardBorder,
             },
           ]}
         >
@@ -397,7 +388,7 @@ export default function AISettingsScreen({ onBack }) {
           <Text
             style={[
               styles.fieldLabel,
-              { color: C.muted },
+              { color: C.textMuted },
             ]}
           >
             Persönlicher API-Schlüssel
@@ -405,7 +396,7 @@ export default function AISettingsScreen({ onBack }) {
 
           {loading ? (
             <ActivityIndicator
-              color={C.primary}
+              color={C.accent}
               style={styles.loader}
             />
           ) : (
@@ -413,8 +404,8 @@ export default function AISettingsScreen({ onBack }) {
               style={[
                 styles.inputContainer,
                 {
-                  backgroundColor: C.input,
-                  borderColor: C.border,
+                  backgroundColor: C.background,
+                  borderColor: C.cardBorder,
                 },
               ]}
             >
@@ -422,7 +413,7 @@ export default function AISettingsScreen({ onBack }) {
                 value={apiKey}
                 onChangeText={setApiKey}
                 placeholder="API-Schlüssel eingeben"
-                placeholderTextColor={C.muted}
+                placeholderTextColor={C.textMuted}
                 secureTextEntry={!visible}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -439,7 +430,7 @@ export default function AISettingsScreen({ onBack }) {
                 <Text
                   style={[
                     styles.visibilityText,
-                    { color: C.primary },
+                    { color: C.accent },
                   ]}
                 >
                   {visible ? 'Verbergen' : 'Anzeigen'}
@@ -455,31 +446,32 @@ export default function AISettingsScreen({ onBack }) {
             <Text
               style={[
                 styles.websiteText,
-                { color: C.primary },
+                { color: C.accent },
               ]}
             >
               API-Schlüssel erstellen oder abrufen
             </Text>
           </TouchableOpacity>
+
           <TouchableOpacity
             onPress={testConnection}
             disabled={testing || saving || loading}
             style={[
               styles.testButton,
               {
-                backgroundColor: C.surface,
-                borderColor: C.primary,
+                backgroundColor: C.accentSoft,
+                borderColor: C.accent,
                 opacity: testing || saving || loading ? 0.6 : 1,
               },
             ]}
           >
             {testing ? (
-              <ActivityIndicator color={C.primary} />
+              <ActivityIndicator color={C.accentText} />
             ) : (
               <Text
                 style={[
                   styles.testButtonText,
-                  { color: C.primary },
+                  { color: C.accentText },
                 ]}
               >
                 Verbindung testen
@@ -493,7 +485,7 @@ export default function AISettingsScreen({ onBack }) {
             style={[
               styles.saveButton,
               {
-                backgroundColor: C.primary,
+                backgroundColor: C.accent,
                 opacity: saving || testing || loading ? 0.6 : 1,
               },
             ]}
@@ -501,7 +493,12 @@ export default function AISettingsScreen({ onBack }) {
             {saving ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.saveButtonText}>
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  { color: C.isDark ? '#050914' : '#FFFFFF' },
+                ]}
+              >
                 API-Schlüssel speichern
               </Text>
             )}
@@ -512,7 +509,12 @@ export default function AISettingsScreen({ onBack }) {
             disabled={saving || testing || loading}
             style={styles.deleteButton}
           >
-            <Text style={styles.deleteButtonText}>
+            <Text
+              style={[
+                styles.deleteButtonText,
+                { color: C.deleteText },
+              ]}
+            >
               Gespeicherten Schlüssel löschen
             </Text>
           </TouchableOpacity>
@@ -522,8 +524,8 @@ export default function AISettingsScreen({ onBack }) {
           style={[
             styles.infoCard,
             {
-              backgroundColor: C.surface,
-              borderColor: C.border,
+              backgroundColor: C.card,
+              borderColor: C.cardBorder,
             },
           ]}
         >
@@ -531,19 +533,19 @@ export default function AISettingsScreen({ onBack }) {
             Datenschutz und Kosten
           </Text>
 
-          <Text style={[styles.infoText, { color: C.muted }]}>
+          <Text style={[styles.infoText, { color: C.textMuted }]}>
             Dein API-Schlüssel wird lokal auf deinem Gerät mit
             Expo SecureStore gespeichert. Er wird nicht in die
             App eingebaut oder an unser eigenes Backend übertragen.
           </Text>
 
-          <Text style={[styles.infoText, { color: C.muted }]}>
+          <Text style={[styles.infoText, { color: C.textMuted }]}>
             Die Nutzung erfolgt über deinen persönlichen Account
             beim jeweiligen Anbieter. Je nach Anbieter, Modell und
             Nutzung können Kosten oder Nutzungslimits entstehen.
           </Text>
 
-          <Text style={[styles.infoText, { color: C.muted }]}>
+          <Text style={[styles.infoText, { color: C.textMuted }]}>
             Ein erfolgreicher Verbindungstest bestätigt nur, dass
             der Anbieter den Schlüssel für diese Anfrage akzeptiert.
             Er garantiert keinen kostenlosen Tarif oder ein
@@ -554,7 +556,6 @@ export default function AISettingsScreen({ onBack }) {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -573,6 +574,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: 10,
+    borderWidth: 1,
   },
 
   backText: {
@@ -735,7 +737,6 @@ const styles = StyleSheet.create({
   },
 
   saveButtonText: {
-    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -747,7 +748,6 @@ const styles = StyleSheet.create({
   },
 
   deleteButtonText: {
-    color: '#E05252',
     fontSize: 13,
     fontWeight: '600',
   },
