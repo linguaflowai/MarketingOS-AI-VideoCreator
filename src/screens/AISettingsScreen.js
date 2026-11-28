@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +12,6 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { useColors } from '../theme/ThemeContext';
 
 import {
@@ -26,7 +24,7 @@ const PROVIDER_LIST = [
   {
     id: 'gemini',
     name: 'Google Gemini',
-    description: 'KI-Texte und kreative Inhalte',
+    description: 'KI für Texte und Videos',
     keyUrl: 'https://aistudio.google.com/apikey',
   },
   {
@@ -38,67 +36,69 @@ const PROVIDER_LIST = [
 ];
 
 export default function AISettingsScreen({ onBack }) {
-  const C = useColors();
+  const colors = useColors();
 
   const [selectedProvider, setSelectedProvider] = useState('gemini');
-  const [keys, setKeys] = useState({
-    gemini: '',
-    groq: '',
-  });
-
+  const [apiKey, setApiKey] = useState('');
   const [visible, setVisible] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
 
-  const colors = {
-    background: C.background,
-    surface: C.card,
-    text: C.text,
-    muted: C.textMuted,
-    border: C.cardBorder,
-    primary: C.accent,
-    selected: C.accentSoft,
-    selectedText: C.accentText,
-    danger: '#E76B78',
+  const C = {
+    background: colors.background,
+    surface: colors.surface,
+    text: colors.text,
+    muted: colors.muted,
+    primary: colors.primary,
+    border: colors.border,
+    input: colors.input || colors.surface,
   };
-
-  const styles = createStyles(colors);
-
-  const currentProvider = PROVIDER_LIST.find(
-    item => item.id === selectedProvider
-  );
 
   useEffect(() => {
     loadKeys();
   }, []);
 
-  const loadKeys = async () => {
+  async function loadKeys() {
+    setLoading(true);
+
     try {
-      setLoading(true);
-
-      const geminiKey = await getProviderKey('gemini');
-      const groqKey = await getProviderKey('groq');
-
-      setKeys({
-        gemini: geminiKey || '',
-        groq: groqKey || '',
-      });
+      const storedKey = await getProviderKey(selectedProvider);
+      setApiKey(storedKey || '');
     } catch (error) {
-      console.error('[AISettings] Load error:', error);
-
       Alert.alert(
         'Fehler',
-        'Die gespeicherten API-Schlüssel konnten nicht geladen werden.'
+        'Der gespeicherte API-Schlüssel konnte nicht geladen werden.'
       );
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const saveKey = async () => {
-    const key = keys[selectedProvider].trim();
+  async function selectProvider(providerId) {
+    setSelectedProvider(providerId);
+    setApiKey('');
+    setVisible(false);
+    setLoading(true);
 
-    if (!key) {
+    try {
+      const storedKey = await getProviderKey(providerId);
+      setApiKey(storedKey || '');
+    } catch (error) {
+      Alert.alert(
+        'Fehler',
+        'Der API-Schlüssel konnte nicht geladen werden.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveKey() {
+    const trimmedKey = apiKey.trim();
+
+    if (!trimmedKey) {
       Alert.alert(
         'API-Schlüssel fehlt',
         'Bitte gib zuerst deinen API-Schlüssel ein.'
@@ -106,18 +106,16 @@ export default function AISettingsScreen({ onBack }) {
       return;
     }
 
-    try {
-      setSaving(true);
+    setSaving(true);
 
-      await saveProviderKey(selectedProvider, key);
+    try {
+      await saveProviderKey(selectedProvider, trimmedKey);
 
       Alert.alert(
         'Gespeichert',
-        `Dein ${currentProvider.name}-Schlüssel wurde sicher auf diesem Gerät gespeichert.`
+        'Dein API-Schlüssel wurde sicher auf diesem Gerät gespeichert.'
       );
     } catch (error) {
-      console.error('[AISettings] Save error:', error);
-
       Alert.alert(
         'Speichern fehlgeschlagen',
         'Der API-Schlüssel konnte nicht gespeichert werden.'
@@ -125,12 +123,12 @@ export default function AISettingsScreen({ onBack }) {
     } finally {
       setSaving(false);
     }
-  };
+  }
 
-  const removeKey = () => {
+  async function removeKey() {
     Alert.alert(
       'API-Schlüssel löschen',
-      `Möchtest du deinen ${currentProvider.name}-Schlüssel wirklich löschen?`,
+      'Möchtest du den gespeicherten API-Schlüssel wirklich löschen?',
       [
         {
           text: 'Abbrechen',
@@ -142,19 +140,13 @@ export default function AISettingsScreen({ onBack }) {
           onPress: async () => {
             try {
               await deleteProviderKey(selectedProvider);
-
-              setKeys(previous => ({
-                ...previous,
-                [selectedProvider]: '',
-              }));
+              setApiKey('');
 
               Alert.alert(
                 'Gelöscht',
-                'Der API-Schlüssel wurde von diesem Gerät entfernt.'
+                'Der gespeicherte API-Schlüssel wurde entfernt.'
               );
             } catch (error) {
-              console.error('[AISettings] Delete error:', error);
-
               Alert.alert(
                 'Fehler',
                 'Der API-Schlüssel konnte nicht gelöscht werden.'
@@ -164,426 +156,622 @@ export default function AISettingsScreen({ onBack }) {
         },
       ]
     );
-  };
-  
+  }
+    async function testConnection() {
+    const trimmedKey = apiKey.trim();
+
+    if (!trimmedKey) {
+      Alert.alert(
+        'API-Schlüssel fehlt',
+        'Bitte gib zuerst deinen API-Schlüssel ein.'
+      );
+      return;
+    }
+
+    setTesting(true);
+
+    try {
+      let response;
+
+      if (selectedProvider === 'gemini') {
+        response = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+          {
+            method: 'GET',
+            headers: {
+              'x-goog-api-key': trimmedKey,
+            },
+          }
+        );
+      } else if (selectedProvider === 'groq') {
+        response = await fetch(
+          'https://api.groq.com/openai/v1/models',
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${trimmedKey}`,
+            },
+          }
+        );
+      } else {
+        throw new Error('Dieser Anbieter wird nicht unterstützt.');
+      }
+
+      if (response.ok) {
+        Alert.alert(
+          'Verbindung erfolgreich',
+          `Die Verbindung zu ${
+            PROVIDER_LIST.find(
+              provider => provider.id === selectedProvider
+            )?.name || selectedProvider
+          } funktioniert. Dein API-Schlüssel wurde akzeptiert.`
+        );
+      } else {
+        let errorMessage = '';
+
+        try {
+          const data = await response.json();
+          errorMessage =
+            data?.error?.message ||
+            data?.message ||
+            '';
+        } catch (error) {
+          errorMessage = '';
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          Alert.alert(
+            'API-Schlüssel nicht akzeptiert',
+            'Der Anbieter hat den Schlüssel abgelehnt. Bitte überprüfe ihn.'
+          );
+        } else if (response.status === 429) {
+          Alert.alert(
+            'Limit erreicht',
+            'Der Anbieter meldet ein Rate-Limit oder ein ausgeschöpftes Kontingent. Das bedeutet nicht automatisch, dass dein API-Schlüssel falsch ist.'
+          );
+        } else {
+          Alert.alert(
+            `Verbindung fehlgeschlagen (${response.status})`,
+            errorMessage ||
+              'Der Anbieter konnte die Anfrage nicht erfolgreich bearbeiten.'
+          );
+        }
+      }
+    } catch (error) {
+      Alert.alert(
+        'Verbindungsfehler',
+        error?.message ||
+          'Bitte überprüfe deine Internetverbindung und versuche es erneut.'
+      );
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function openKeyWebsite() {
+    const provider = PROVIDER_LIST.find(
+      item => item.id === selectedProvider
+    );
+
+    if (!provider) return;
+
+    try {
+      await Linking.openURL(provider.keyUrl);
+    } catch (error) {
+      Alert.alert(
+        'Fehler',
+        'Die Webseite konnte nicht geöffnet werden.'
+      );
+    }
+  }
+
+  const selectedProviderInfo = PROVIDER_LIST.find(
+    provider => provider.id === selectedProvider
+  );
+
   return (
     <SafeAreaView
-      edges={['top', 'bottom']}
-      style={styles.safeArea}
+      style={[
+        styles.safeArea,
+        { backgroundColor: C.background },
+      ]}
     >
       <View style={styles.header}>
         <TouchableOpacity
           onPress={onBack}
-          style={styles.backButton}
+          style={[
+            styles.backButton,
+            { backgroundColor: C.surface },
+          ]}
         >
-          <Text style={styles.backText}>Zurück</Text>
+          <Text style={[styles.backText, { color: C.text }]}>
+            Zurück
+          </Text>
         </TouchableOpacity>
 
-        <View>
-          <Text style={styles.headerTitle}>KI-Einstellungen</Text>
-          <Text style={styles.headerSubtitle}>
-            Deine eigenen API-Schlüssel
-          </Text>
-        </View>
+        <Text style={[styles.headerTitle, { color: C.text }]}>
+          KI-Einstellungen
+        </Text>
+
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>
-            Eigene KI-Verbindungen
+        <View style={styles.intro}>
+          <Text style={[styles.title, { color: C.text }]}>
+            KI-Anbieter verbinden
           </Text>
 
-          <Text style={styles.infoText}>
-            Verbinde MarketingOS AI mit deinem eigenen KI-Konto.
-            Dein API-Schlüssel wird lokal auf deinem Gerät gespeichert
-            und nicht in die APK eingebaut.
+          <Text style={[styles.description, { color: C.muted }]}>
+            Verbinde deinen eigenen KI-Account mit MarketingOS AI.
+            Du verwendest deinen persönlichen API-Schlüssel.
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>
-          KI-Anbieter auswählen
+        <Text style={[styles.sectionTitle, { color: C.text }]}>
+          Anbieter auswählen
         </Text>
 
         {PROVIDER_LIST.map(provider => {
-          const selected = selectedProvider === provider.id;
-          const configured = Boolean(keys[provider.id]);
+          const active = selectedProvider === provider.id;
 
           return (
             <TouchableOpacity
               key={provider.id}
+              onPress={() => selectProvider(provider.id)}
               style={[
                 styles.providerCard,
-                selected && styles.providerCardSelected,
+                {
+                  backgroundColor: C.surface,
+                  borderColor: active ? C.primary : C.border,
+                  borderWidth: active ? 2 : 1,
+                },
               ]}
-              onPress={() => {
-                setSelectedProvider(provider.id);
-                setVisible(false);
-              }}
-              activeOpacity={0.85}
             >
               <View style={styles.providerInfo}>
-                <Text style={styles.providerName}>
+                <Text
+                  style={[
+                    styles.providerName,
+                    { color: C.text },
+                  ]}
+                >
                   {provider.name}
                 </Text>
 
-                <Text style={styles.providerDescription}>
+                <Text
+                  style={[
+                    styles.providerDescription,
+                    { color: C.muted },
+                  ]}
+                >
                   {provider.description}
                 </Text>
               </View>
 
-              <View style={styles.providerStatus}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    configured
-                      ? styles.statusActive
-                      : styles.statusInactive,
-                  ]}
-                />
-
-                <Text style={styles.statusText}>
-                  {configured ? 'Eingerichtet' : 'Nicht eingerichtet'}
-                </Text>
+              <View
+                style={[
+                  styles.radioOuter,
+                  {
+                    borderColor: active ? C.primary : C.muted,
+                  },
+                ]}
+              >
+                {active && (
+                  <View
+                    style={[
+                      styles.radioInner,
+                      { backgroundColor: C.primary },
+                    ]}
+                  />
+                )}
               </View>
             </TouchableOpacity>
           );
         })}
 
-        <View style={styles.keyCard}>
-          <Text style={styles.keyTitle}>
-            {currentProvider.name}
+        <Text style={[styles.sectionTitle, { color: C.text }]}>
+          API-Schlüssel
+        </Text>
+
+        <View
+          style={[
+            styles.keyCard,
+            {
+              backgroundColor: C.surface,
+              borderColor: C.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.selectedProvider,
+              { color: C.text },
+            ]}
+          >
+            {selectedProviderInfo?.name || 'KI-Anbieter'}
           </Text>
 
-          <Text style={styles.keyDescription}>
-            {currentProvider.description}
-          </Text>
-
-          <Text style={styles.fieldLabel}>
-            API-Schlüssel
+          <Text
+            style={[
+              styles.fieldLabel,
+              { color: C.muted },
+            ]}
+          >
+            Persönlicher API-Schlüssel
           </Text>
 
           {loading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={styles.loadingText}>
-                Schlüssel werden geladen...
-              </Text>
-            </View>
-          ) : (
-            <TextInput
-              style={styles.keyInput}
-              value={keys[selectedProvider]}
-              onChangeText={value =>
-                setKeys(previous => ({
-                  ...previous,
-                  [selectedProvider]: value,
-                }))
-              }
-              placeholder="API-Schlüssel hier eingeben"
-              placeholderTextColor={colors.muted}
-              secureTextEntry={!visible}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              multiline={false}
+            <ActivityIndicator
+              color={C.primary}
+              style={styles.loader}
             />
+          ) : (
+            <View
+              style={[
+                styles.inputContainer,
+                {
+                  backgroundColor: C.input,
+                  borderColor: C.border,
+                },
+              ]}
+            >
+              <TextInput
+                value={apiKey}
+                onChangeText={setApiKey}
+                placeholder="API-Schlüssel eingeben"
+                placeholderTextColor={C.muted}
+                secureTextEntry={!visible}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[
+                  styles.keyInput,
+                  { color: C.text },
+                ]}
+              />
+
+              <TouchableOpacity
+                onPress={() => setVisible(!visible)}
+                style={styles.visibilityButton}
+              >
+                <Text
+                  style={[
+                    styles.visibilityText,
+                    { color: C.primary },
+                  ]}
+                >
+                  {visible ? 'Verbergen' : 'Anzeigen'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           <TouchableOpacity
-            style={styles.visibilityButton}
-            onPress={() => setVisible(previous => !previous)}
-          >
-            <Text style={styles.visibilityText}>
-              {visible ? 'Schlüssel verbergen' : 'Schlüssel anzeigen'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.linkButton}
-            onPress={() => Linking.openURL(currentProvider.keyUrl)}
-          >
-            <Text style={styles.linkText}>
-              API-Schlüssel beim Anbieter erstellen
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.saveButton,
-              (saving || loading) && styles.disabledButton,
-            ]}
-            onPress={saveKey}
-            disabled={saving || loading}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.saveButtonText}>
-              {saving ? 'Wird gespeichert...' : 'API-Schlüssel speichern'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={removeKey}
-            disabled={loading || saving || !keys[selectedProvider]}
+            onPress={openKeyWebsite}
+            style={styles.websiteButton}
           >
             <Text
               style={[
-                styles.deleteButtonText,
-                !keys[selectedProvider] && styles.disabledText,
+                styles.websiteText,
+                { color: C.primary },
               ]}
             >
+              API-Schlüssel erstellen oder abrufen
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={testConnection}
+            disabled={testing || saving || loading}
+            style={[
+              styles.testButton,
+              {
+                backgroundColor: C.surface,
+                borderColor: C.primary,
+                opacity: testing || saving || loading ? 0.6 : 1,
+              },
+            ]}
+          >
+            {testing ? (
+              <ActivityIndicator color={C.primary} />
+            ) : (
+              <Text
+                style={[
+                  styles.testButtonText,
+                  { color: C.primary },
+                ]}
+              >
+                Verbindung testen
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={saveKey}
+            disabled={saving || testing || loading}
+            style={[
+              styles.saveButton,
+              {
+                backgroundColor: C.primary,
+                opacity: saving || testing || loading ? 0.6 : 1,
+              },
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.saveButtonText}>
+                API-Schlüssel speichern
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={removeKey}
+            disabled={saving || testing || loading}
+            style={styles.deleteButton}
+          >
+            <Text style={styles.deleteButtonText}>
               Gespeicherten Schlüssel löschen
             </Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.noticeCard}>
-          <Text style={styles.noticeTitle}>
-            Hinweis zur Sicherheit
+        <View
+          style={[
+            styles.infoCard,
+            {
+              backgroundColor: C.surface,
+              borderColor: C.border,
+            },
+          ]}
+        >
+          <Text style={[styles.infoTitle, { color: C.text }]}>
+            Datenschutz und Kosten
           </Text>
 
-          <Text style={styles.noticeText}>
-            Die Schlüssel werden mit Expo SecureStore auf dem Gerät
-            gespeichert. Sie sind dadurch im Ruhezustand geschützt.
-            Während einer KI-Anfrage verwendet die App den jeweiligen
-            Schlüssel zur Verbindung mit dem Anbieter.
+          <Text style={[styles.infoText, { color: C.muted }]}>
+            Dein API-Schlüssel wird lokal auf deinem Gerät mit
+            Expo SecureStore gespeichert. Er wird nicht in die
+            App eingebaut oder an unser eigenes Backend übertragen.
+          </Text>
+
+          <Text style={[styles.infoText, { color: C.muted }]}>
+            Die Nutzung erfolgt über deinen persönlichen Account
+            beim jeweiligen Anbieter. Je nach Anbieter, Modell und
+            Nutzung können Kosten oder Nutzungslimits entstehen.
+          </Text>
+
+          <Text style={[styles.infoText, { color: C.muted }]}>
+            Ein erfolgreicher Verbindungstest bestätigt nur, dass
+            der Anbieter den Schlüssel für diese Anfrage akzeptiert.
+            Er garantiert keinen kostenlosen Tarif oder ein
+            verfügbares Nutzungskontingent.
           </Text>
         </View>
-
-        <Text style={styles.footer}>
-          MarketingOS AI · KI-Verbindungen
-        </Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
-function createStyles(C) {
-  return StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: C.background,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 18,
-      paddingVertical: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: C.border,
-    },
-    backButton: {
-      paddingVertical: 8,
-      paddingRight: 18,
-    },
-    backText: {
-      color: C.primary,
-      fontSize: 14,
-      fontWeight: '700',
-    },
-    headerTitle: {
-      color: C.text,
-      fontSize: 20,
-      fontWeight: '800',
-    },
-    headerSubtitle: {
-      color: C.muted,
-      fontSize: 12,
-      marginTop: 3,
-    },
-    content: {
-      padding: 18,
-      paddingBottom: 45,
-    },
-    infoCard: {
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.border,
-      borderRadius: 15,
-      padding: 17,
-      marginBottom: 24,
-    },
-    infoTitle: {
-      color: C.text,
-      fontSize: 18,
-      fontWeight: '800',
-      marginBottom: 9,
-    },
-    infoText: {
-      color: C.muted,
-      fontSize: 13,
-      lineHeight: 21,
-    },
-    sectionTitle: {
-      color: C.text,
-      fontSize: 16,
-      fontWeight: '800',
-      marginBottom: 12,
-    },
-    providerCard: {
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.border,
-      borderRadius: 13,
-      padding: 15,
-      marginBottom: 10,
-    },
-    providerCardSelected: {
-      borderColor: C.primary,
-      backgroundColor: C.selected,
-    },
-    providerInfo: {
-      marginBottom: 12,
-    },
-    providerName: {
-      color: C.text,
-      fontSize: 15,
-      fontWeight: '800',
-    },
-    providerDescription: {
-      color: C.muted,
-      fontSize: 12,
-      marginTop: 4,
-    },
-    providerStatus: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    statusDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      marginRight: 7,
-    },
-    statusActive: {
-      backgroundColor: '#35B779',
-    },
-    statusInactive: {
-      backgroundColor: C.muted,
-    },
-    statusText: {
-      color: C.muted,
-      fontSize: 11,
-      fontWeight: '600',
-    },
-    keyCard: {
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.border,
-      borderRadius: 15,
-      padding: 17,
-      marginTop: 15,
-    },
-    keyTitle: {
-      color: C.text,
-      fontSize: 19,
-      fontWeight: '800',
-    },
-    keyDescription: {
-      color: C.muted,
-      fontSize: 12,
-      marginTop: 5,
-      marginBottom: 22,
-    },
-    fieldLabel: {
-      color: C.text,
-      fontSize: 13,
-      fontWeight: '700',
-      marginBottom: 9,
-    },
-    keyInput: {
-      backgroundColor: C.background,
-      borderWidth: 1,
-      borderColor: C.border,
-      borderRadius: 10,
-      padding: 14,
-      color: C.text,
-      fontSize: 13,
-      minHeight: 49,
-    },
-    loadingContainer: {
-      minHeight: 55,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    loadingText: {
-      color: C.muted,
-      fontSize: 12,
-    },
-    visibilityButton: {
-      alignSelf: 'flex-end',
-      paddingVertical: 10,
-    },
-    visibilityText: {
-      color: C.primary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    linkButton: {
-      paddingVertical: 12,
-    },
-    linkText: {
-      color: C.primary,
-      fontSize: 13,
-      fontWeight: '700',
-      textDecorationLine: 'underline',
-    },
-    saveButton: {
-      backgroundColor: C.primary,
-      borderRadius: 11,
-      padding: 15,
-      alignItems: 'center',
-      marginTop: 12,
-    },
-    saveButtonText: {
-      color: C.text,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    disabledButton: {
-      opacity: 0.55,
-    },
-    deleteButton: {
-      alignItems: 'center',
-      padding: 14,
-      marginTop: 7,
-    },
-    deleteButtonText: {
-      color: C.danger,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    disabledText: {
-      opacity: 0.35,
-    },
-    noticeCard: {
-      backgroundColor: C.surface,
-      borderRadius: 13,
-      padding: 16,
-      marginTop: 20,
-      borderWidth: 1,
-      borderColor: C.border,
-    },
-    noticeTitle: {
-      color: C.text,
-      fontSize: 13,
-      fontWeight: '800',
-      marginBottom: 8,
-    },
-    noticeText: {
-      color: C.muted,
-      fontSize: 12,
-      lineHeight: 19,
-    },
-    footer: {
-      color: C.muted,
-      textAlign: 'center',
-      fontSize: 11,
-      marginTop: 25,
-    },
-  });
-}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+
+  header: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+
+  backButton: {
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+
+  backText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+
+  headerSpacer: {
+    width: 55,
+  },
+
+  content: {
+    padding: 18,
+    paddingBottom: 40,
+  },
+
+  intro: {
+    marginBottom: 24,
+  },
+
+  title: {
+    fontSize: 25,
+    fontWeight: '800',
+    marginBottom: 9,
+  },
+
+  description: {
+    fontSize: 14,
+    lineHeight: 21,
+  },
+
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 12,
+    marginTop: 10,
+  },
+
+  providerCard: {
+    minHeight: 76,
+    borderRadius: 14,
+    padding: 15,
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  providerInfo: {
+    flex: 1,
+    paddingRight: 12,
+  },
+
+  providerName: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 5,
+  },
+
+  providerDescription: {
+    fontSize: 13,
+  },
+
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  radioInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+  },
+
+  keyCard: {
+    borderWidth: 1,
+    borderRadius: 15,
+    padding: 16,
+    marginBottom: 18,
+  },
+
+  selectedProvider: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 18,
+  },
+
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 9,
+  },
+
+  inputContainer: {
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+  },
+
+  keyInput: {
+    flex: 1,
+    minHeight: 48,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+
+  visibilityButton: {
+    paddingHorizontal: 7,
+    paddingVertical: 10,
+  },
+
+  visibilityText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  websiteButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 14,
+  },
+
+  websiteText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  testButton: {
+    minHeight: 48,
+    borderWidth: 1.5,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    marginBottom: 10,
+  },
+
+  testButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  saveButton: {
+    minHeight: 50,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+
+  saveButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  deleteButton: {
+    minHeight: 43,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  deleteButtonText: {
+    color: '#E05252',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  loader: {
+    padding: 18,
+  },
+
+  infoCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    marginTop: 8,
+  },
+
+  infoTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+
+  infoText: {
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 9,
+  },
+});
