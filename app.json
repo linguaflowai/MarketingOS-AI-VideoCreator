@@ -4,13 +4,20 @@
     "slug": "marketingos-ai",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "android": {
-      "package": "com.linguaflowai.marketingosai"
+      "package": "com.linguaflowai.marketingosai",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundColor": "#050914"
+      }
     },
     "splash": {
-      "backgroundColor": "#0B1020"
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#050914"
     }
   }
 }
