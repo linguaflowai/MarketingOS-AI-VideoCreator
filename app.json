@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "MarketingOS AI",
+    "slug": "marketingos-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.linguaflowai.marketingosai"
+    },
+    "splash": {
+      "backgroundColor": "#0B1020"
+    }
+  }
+}
