@@ -1,4 +1,3 @@
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
@@ -158,6 +157,7 @@ async function loadModelPolicy(
   }
 
   const controller = new AbortController();
+
   const timeout = setTimeout(
     () => controller.abort(),
     POLICY_TIMEOUT_MS,
@@ -189,8 +189,7 @@ async function loadModelPolicy(
 
     const validModels = data.gemini.filter(
       (model: ApprovedModel) =>
-        model &&
-        isApprovedModel(model),
+        model && isApprovedModel(model),
     );
 
     cachedPolicy = {
@@ -212,93 +211,125 @@ async function loadModelPolicy(
    MODEL STORAGE
 ========================================================= */
 
-export async function getModel(
+async function getModelOverride(
   provider: ProviderId,
 ): Promise<string | null> {
   try {
-    return await AsyncStorage.getItem(
+    const value = await AsyncStorage.getItem(
       STORAGE_MODEL_OVERRIDE + provider,
     );
+
+    return value?.trim() || null;
   } catch {
     return null;
   }
 }
 
-export async function setModelOverride(
+async function setModelOverride(
   provider: ProviderId,
   model: string | null,
 ): Promise<void> {
-  const key = STORAGE_MODEL_OVERRIDE + provider;
+  try {
+    const key = STORAGE_MODEL_OVERRIDE + provider;
 
-  if (!model) {
-    await AsyncStorage.removeItem(key);
-    return;
+    if (!model) {
+      await AsyncStorage.removeItem(key);
+      return;
+    }
+
+    await AsyncStorage.setItem(key, model);
+  } catch {
+    // Lokale Modelleinstellungen sind optional.
   }
-
-  await AsyncStorage.setItem(key, model);
 }
 
-async function getHealedModel(): Promise<string | null> {
+async function getHealedModel(
+  provider: ProviderId,
+): Promise<string | null> {
   try {
-    return await AsyncStorage.getItem(
-      STORAGE_HEALED_MODEL + 'gemini',
+    const value = await AsyncStorage.getItem(
+      STORAGE_HEALED_MODEL + provider,
     );
+
+    return value?.trim() || null;
   } catch {
     return null;
   }
 }
 
 async function setHealedModel(
+  provider: ProviderId,
   model: string,
 ): Promise<void> {
-  await AsyncStorage.setItem(
-    STORAGE_HEALED_MODEL + 'gemini',
-    model,
-  );
+  try {
+    await AsyncStorage.setItem(
+      STORAGE_HEALED_MODEL + provider,
+      model,
+    );
+  } catch {
+    // Der erfolgreiche API-Aufruf bleibt davon unberührt.
+  }
 }
 
 /* =========================================================
    ERROR HANDLING
 ========================================================= */
 
-function redactError(value: string): string {
+function redactMessage(value: string): string {
   return value
     .replace(
       /AIza[0-9A-Za-z_-]{20,}/g,
-      '[API KEY]',
+      '[API-KEY]',
     )
     .replace(
-      /Bearer\s+[A-Za-z0-9._-]+/gi,
-      'Bearer [REDACTED]',
+      /gsk_[0-9A-Za-z]{20,}/g,
+      '[API-KEY]',
     )
-    .slice(0, 500);
+    .replace(
+      /Bearer\s+[^\s]+/gi,
+      'Bearer [TOKEN]',
+    )
+    .slice(0, 1000);
 }
 
-function classifyHttpError(
+function classifyError(
   status: number,
   message: string,
 ): AiErrorKind {
-  const normalized = message.toLowerCase();
+  const lower = message.toLowerCase();
 
-  if (status === 401 || status === 403) {
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes('api key') ||
+    lower.includes('invalid key') ||
+    lower.includes('unauthorized')
+  ) {
     return 'key';
   }
 
-  if (status === 429 || status === 402) {
+  if (
+    status === 429 ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('resource exhausted')
+  ) {
     return 'limit';
   }
 
   if (
-    normalized.includes('failed_precondition') ||
-    normalized.includes('location')
+    lower.includes('region') ||
+    lower.includes('location') ||
+    lower.includes('not available in your country')
   ) {
     return 'region';
   }
 
   if (
     status === 404 ||
-    normalized.includes('model not found') ||
-    normalized.includes('not found')
+    status === 400 ||
+    lower.includes('model not found') ||
+    lower.includes('unsupported model')
   ) {
     return 'model';
   }
@@ -307,14 +338,19 @@ function classifyHttpError(
     return 'server';
   }
 
-  if (status === 0) {
+  if (
+    lower.includes('network') ||
+    lower.includes('fetch') ||
+    lower.includes('timeout') ||
+    lower.includes('aborted')
+  ) {
     return 'network';
   }
 
   return 'unknown';
 }
 
-function cooldownProvider(
+function setProviderCooldown(
   provider: ProviderId,
   kind: AiErrorKind,
 ): void {
@@ -323,18 +359,19 @@ function cooldownProvider(
       Date.now() + LIMIT_COOLDOWN_MS;
   }
 
-  if (kind === 'key' || kind === 'region') {
+  if (kind === 'key') {
     providerBlockedUntil[provider] =
       Date.now() + KEY_COOLDOWN_MS;
   }
 }
 
-function cooldownModel(
+function setModelCooldown(
   provider: ProviderId,
   model: string,
 ): void {
-  modelBlockedUntil[`${provider}:${model}`] =
-    Date.now() + MODEL_COOLDOWN_MS;
+  modelBlockedUntil[
+    `${provider}:${model}`
+  ] = Date.now() + MODEL_COOLDOWN_MS;
 }
 
 function isProviderBlocked(
@@ -351,8 +388,9 @@ function isModelBlocked(
   model: string,
 ): boolean {
   return (
-    (modelBlockedUntil[`${provider}:${model}`] ?? 0) >
-    Date.now()
+    (modelBlockedUntil[
+      `${provider}:${model}`
+    ] ?? 0) > Date.now()
   );
 }
 
@@ -361,13 +399,16 @@ function isModelBlocked(
 ========================================================= */
 
 async function waitForRequestGap(): Promise<void> {
-  const elapsed = Date.now() - lastRequestAt;
-  const wait = MIN_REQUEST_GAP_MS - elapsed;
+  const now = Date.now();
+  const elapsed = now - lastRequestAt;
 
-  if (wait > 0) {
-    await new Promise(resolve =>
-      setTimeout(resolve, wait),
-    );
+  if (elapsed < MIN_REQUEST_GAP_MS) {
+    await new Promise<void>((resolve) => {
+      setTimeout(
+        resolve,
+        MIN_REQUEST_GAP_MS - elapsed,
+      );
+    });
   }
 
   lastRequestAt = Date.now();
@@ -375,7 +416,7 @@ async function waitForRequestGap(): Promise<void> {
 
 async function fetchWithTimeout(
   url: string,
-  init: RequestInit,
+  options: RequestInit,
   timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
@@ -387,7 +428,7 @@ async function fetchWithTimeout(
 
   try {
     return await fetch(url, {
-      ...init,
+      ...options,
       signal: controller.signal,
     });
   } finally {
@@ -401,12 +442,13 @@ async function readError(
   try {
     const data = await response.json();
 
-    return redactError(
+    const message =
       data?.error?.message ??
-      data?.error?.code ??
       data?.message ??
-      `HTTP ${response.status}`,
-    );
+      data?.error ??
+      `HTTP ${response.status}`;
+
+    return redactMessage(String(message));
   } catch {
     return `HTTP ${response.status}`;
   }
@@ -416,31 +458,30 @@ async function readError(
 ========================================================= */
 
 type GeminiModelInfo = {
-  name?: string;
+  name: string;
   displayName?: string;
-  description?: string;
   supportedGenerationMethods?: string[];
 };
 
 async function listGeminiModels(
   apiKey: string,
 ): Promise<GeminiModelInfo[]> {
-  const base = PROVIDER_INFO.gemini.base;
-
   const response = await fetchWithTimeout(
-    `${base}/models?pageSize=1000`,
+    `${PROVIDER_INFO.gemini.apiBase}/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
     {
       method: 'GET',
       headers: {
-        'x-goog-api-key': apiKey,
+        Accept: 'application/json',
       },
     },
   );
 
   if (!response.ok) {
+    const message = await readError(response);
+
     throw new AiError(
-      await readError(response),
-      classifyHttpError(response.status, ''),
+      message,
+      classifyError(response.status, message),
       'gemini',
     );
   }
@@ -452,172 +493,244 @@ async function listGeminiModels(
     : [];
 }
 
-/**
- * Finds a replacement model after a model 404.
- *
- * Model names do not prove that a model is free.
- * Automatic selection requires explicit approval
- * in the remote model policy.
- */
-export async function healGemini(): Promise<string | null> {
+/* =========================================================
+   GEMINI MODEL VALIDATION
+========================================================= */
+
+function normalizeGeminiModelName(
+  name: string,
+): string {
+  return name.replace(/^models\//, '').trim();
+}
+
+function supportsGeminiTextGeneration(
+  model: GeminiModelInfo,
+): boolean {
+  return (
+    Array.isArray(model.supportedGenerationMethods) &&
+    model.supportedGenerationMethods.includes(
+      'generateContent',
+    )
+  );
+}
+
+function getApprovedGeminiModels(
+  availableModels: GeminiModelInfo[],
+  policy: ModelPolicy,
+): ApprovedModel[] {
+  const availableIds = new Set(
+    availableModels
+      .filter(supportsGeminiTextGeneration)
+      .map((model) =>
+        normalizeGeminiModelName(model.name),
+      ),
+  );
+
+  return policy.gemini.filter(
+    (model) =>
+      isApprovedModel(model) &&
+      availableIds.has(model.id),
+  );
+}
+
+/* =========================================================
+   GEMINI SELF-HEALING
+========================================================= */
+
+type ProbeOptions = {
+  provider: ProviderId;
+  model: string;
+  apiKey: string;
+};
+
+type ProbeResult = {
+  success: boolean;
+  status: number;
+  message?: string;
+  text?: string;
+};
+
+async function healGemini(): Promise<string | null> {
   const apiKey = await getProviderKey('gemini');
 
   if (!apiKey) {
     return null;
   }
 
+  let availableModels: GeminiModelInfo[];
+
   try {
-    const [models, policy] = await Promise.all([
-      listGeminiModels(apiKey),
-      loadModelPolicy(true),
-    ]);
-
-    if (!policy || policy.gemini.length === 0) {
-      return null;
-    }
-
-    const availableIds = new Set(
-      models
-        .filter(model =>
-          model.supportedGenerationMethods?.includes(
-            'generateContent',
-          ),
-        )
-        .map(model =>
-          (model.name ?? '').replace(/^models\//, ''),
-        ),
-    );
-
-    const approved = policy.gemini
-      .filter(isApprovedModel)
-      .filter(model => availableIds.has(model.id));
-
-    if (approved.length === 0) {
-      return null;
-    }
-
-    const preferredOrder = [
-      ...GEMINI_PREFERRED_MODELS,
-    ];
-
-    approved.sort((a, b) => {
-      const aIndex = preferredOrder.indexOf(a.id);
-      const bIndex = preferredOrder.indexOf(b.id);
-
-      if (aIndex !== -1 && bIndex !== -1) {
-        return aIndex - bIndex;
-      }
-
-      if (aIndex !== -1) return -1;
-      if (bIndex !== -1) return 1;
-
-      return b.minimumRpm - a.minimumRpm;
-    });
-
-    for (const candidate of approved) {
-      if (isModelBlocked('gemini', candidate.id)) {
-        continue;
-      }
-
-      const test = await probe(
-        'gemini',
-        candidate.id,
-        [
-          {
-            role: 'user',
-            content: 'Antworte nur mit OK.',
-          },
-        ],
-        {
-          maxOutputTokens: 10,
-          temperature: 0,
-        },
-      );
-
-      if (test.ok) {
-        await setHealedModel(candidate.id);
-        return candidate.id;
-      }
-
-      if (test.kind === 'limit') {
-        cooldownProvider('gemini', 'limit');
-        return null;
-      }
-
-      if (test.kind === 'key') {
-        cooldownProvider('gemini', 'key');
-        return null;
-      }
-
-      cooldownModel('gemini', candidate.id);
-    }
-
-    return null;
+    availableModels = await listGeminiModels(apiKey);
   } catch {
     return null;
   }
+
+  const policy = await loadModelPolicy(true);
+
+  if (!policy) {
+    return null;
+  }
+
+  const candidates = getApprovedGeminiModels(
+    availableModels,
+    policy,
+  );
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  const preferredOrder = new Map(
+    GEMINI_PREFERRED_MODELS.map(
+      (id, index) => [id, index],
+    ),
+  );
+
+  candidates.sort((a, b) => {
+    const aOrder =
+      preferredOrder.get(a.id) ?? 999;
+
+    const bOrder =
+      preferredOrder.get(b.id) ?? 999;
+
+    if (aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+
+    return b.minimumRpm - a.minimumRpm;
+  });
+
+  for (const candidate of candidates) {
+    if (
+      isModelBlocked('gemini', candidate.id)
+    ) {
+      continue;
+    }
+
+    const result = await probe({
+      provider: 'gemini',
+      model: candidate.id,
+      apiKey,
+    });
+
+    if (result.success) {
+      await setHealedModel(
+        'gemini',
+        candidate.id,
+      );
+
+      return candidate.id;
+    }
+
+    if (result.status === 429) {
+      setProviderCooldown('gemini', 'limit');
+      return null;
+    }
+
+    if (
+      result.status === 401 ||
+      result.status === 403
+    ) {
+      setProviderCooldown('gemini', 'key');
+      return null;
+    }
+
+    if (result.status === 404) {
+      setModelCooldown('gemini', candidate.id);
+    }
+  }
+
+  return null;
 }
 
 /* =========================================================
-   MODEL CHAINS
+   GEMINI MODEL CHAIN
 ========================================================= */
 
 async function geminiModelChain(): Promise<string[]> {
   const policy = await loadModelPolicy();
 
+  if (!policy) {
+    return [];
+  }
+
   const approvedIds = new Set(
-    (policy?.gemini ?? [])
+    policy.gemini
       .filter(isApprovedModel)
-      .map(model => model.id),
+      .map((model) => model.id),
   );
 
-  const healed = await getHealedModel();
-  const override = await getModel('gemini');
+  const models: string[] = [];
 
-  const candidates = [
-    healed,
-    override,
-    ...GEMINI_PREFERRED_MODELS,
-    ...(policy?.gemini ?? [])
-      .filter(isApprovedModel)
-      .sort((a, b) => b.minimumRpm - a.minimumRpm)
-      .map(model => model.id),
-  ].filter(
-    (model): model is string =>
-      typeof model === 'string' &&
-      model.length > 0 &&
-      approvedIds.has(model),
-  );
+  const healed = await getHealedModel('gemini');
 
-  return [...new Set(candidates)].filter(
-    model => !isModelBlocked('gemini', model),
-  );
-}
+  if (healed && approvedIds.has(healed)) {
+    models.push(healed);
+  }
 
-async function groqModelChain(): Promise<string[]> {
-  const override = await getModel('groq');
+  const override = await getModelOverride('gemini');
 
-  return [
-    override,
-    ...GROQ_PREFERRED_MODELS,
-  ].filter(
-    (model): model is string =>
-      typeof model === 'string' &&
-      model.length > 0 &&
-      !isModelBlocked('groq', model),
-  );
+  if (
+    override &&
+    approvedIds.has(override) &&
+    !models.includes(override)
+  ) {
+    models.push(override);
+  }
+
+  for (const model of GEMINI_PREFERRED_MODELS) {
+    if (
+      approvedIds.has(model) &&
+      !models.includes(model)
+    ) {
+      models.push(model);
+    }
+  }
+
+  for (const model of policy.gemini) {
+    if (
+      isApprovedModel(model) &&
+      !models.includes(model.id)
+    ) {
+      models.push(model.id);
+    }
+  }
+
+  return models;
 }
 
 /* =========================================================
-   REQUEST FORMATTING
+   GROQ MODEL CHAIN
+========================================================= */
+
+async function groqModelChain(): Promise<string[]> {
+  const models: string[] = [];
+
+  const override = await getModelOverride('groq');
+
+  if (override) {
+    models.push(override);
+  }
+
+  for (const model of GROQ_PREFERRED_MODELS) {
+    if (!models.includes(model)) {
+      models.push(model);
+    }
+  }
+
+  return models;
+}
+
+/* =========================================================
+   GEMINI REQUEST BODY
 ========================================================= */
 
 function buildGeminiContents(
   messages: AiMessage[],
 ) {
   return messages
-    .filter(message => message.role !== 'system')
-    .map(message => ({
+    .filter((message) => message.role !== 'system')
+    .map((message) => ({
       role:
         message.role === 'assistant'
           ? 'model'
@@ -631,15 +744,14 @@ function buildGeminiContents(
 }
 
 function buildGeminiSystemInstruction(
-  messages: AiMessage[],
-  systemPrompt?: string,
+  request: AiRequest,
 ) {
-  const systemMessages = messages
-    .filter(message => message.role === 'system')
-    .map(message => message.content);
+  const systemMessages = request.messages
+    .filter((message) => message.role === 'system')
+    .map((message) => message.content);
 
-  if (systemPrompt) {
-    systemMessages.unshift(systemPrompt);
+  if (request.systemPrompt) {
+    systemMessages.unshift(request.systemPrompt);
   }
 
   if (systemMessages.length === 0) {
@@ -655,106 +767,84 @@ function buildGeminiSystemInstruction(
   };
 }
 
-function buildGeminiBody(
-  messages: AiMessage[],
-  options: {
-    temperature?: number;
-    maxOutputTokens?: number;
-    systemPrompt?: string;
-  },
-) {
-  return {
-    contents: buildGeminiContents(messages),
-    systemInstruction: buildGeminiSystemInstruction(
-      messages,
-      options.systemPrompt,
-    ),
-    generationConfig: {
-      temperature: options.temperature ?? 0.7,
-      maxOutputTokens:
-        options.maxOutputTokens ?? 2048,
-    },
-  };
-}
+/* =========================================================
+   GROQ REQUEST BODY
+========================================================= */
 
 function buildGroqMessages(
-  messages: AiMessage[],
-  systemPrompt?: string,
-) {
-  const result = [...messages];
+  request: AiRequest,
+): AiMessage[] {
+  const messages = [...request.messages];
 
-  if (systemPrompt) {
-    result.unshift({
+  if (request.systemPrompt) {
+    messages.unshift({
       role: 'system',
-      content: systemPrompt,
+      content: request.systemPrompt,
     });
   }
 
-  return result.map(message => ({
-    role: message.role,
-    content: message.content,
-  }));
+  return messages;
 }
 /* =========================================================
-   PROVIDER PROBE
+   MODEL PROBE
 ========================================================= */
 
-type ProbeOptions = {
-  temperature?: number;
-  maxOutputTokens?: number;
-  systemPrompt?: string;
-};
-
-type ProbeResult = {
-  ok: boolean;
-  text?: string;
-  status: number;
-  kind?: AiErrorKind;
-  message?: string;
-};
-
 async function probe(
-  provider: ProviderId,
-  model: string,
-  messages: AiMessage[],
-  options: ProbeOptions = {},
+  options: ProbeOptions,
 ): Promise<ProbeResult> {
-  const apiKey = await getProviderKey(provider);
-
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 0,
-      kind: 'key',
-      message: 'API-Schlüssel fehlt.',
-    };
-  }
+  const { provider, model, apiKey } = options;
 
   try {
     await waitForRequestGap();
 
-    let response: Response;
-
     if (provider === 'gemini') {
-      const body = buildGeminiBody(
-        messages,
-        options,
-      );
-
-      response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent`,
+      const response = await fetchWithTimeout(
+        `${PROVIDER_INFO.gemini.apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
           },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: 'Reply with OK.' }],
+              },
+            ],
+            generationConfig: {
+              maxOutputTokens: 8,
+              temperature: 0,
+            },
+          }),
         },
       );
-    } else if (provider === 'groq') {
-      response = await fetchWithTimeout(
-        `${PROVIDER_INFO.groq.base}/chat/completions`,
+
+      if (!response.ok) {
+        return {
+          success: false,
+          status: response.status,
+          message: await readError(response),
+        };
+      }
+
+      const data = await response.json();
+
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((part: { text?: string }) => part.text ?? '')
+          .join('') ?? '';
+
+      return {
+        success: Boolean(text.trim()),
+        status: response.status,
+        text,
+      };
+    }
+
+    if (provider === 'groq') {
+      const response = await fetchWithTimeout(
+        `${PROVIDER_INFO.groq.apiBase}/chat/completions`,
         {
           method: 'POST',
           headers: {
@@ -763,78 +853,51 @@ async function probe(
           },
           body: JSON.stringify({
             model,
-            messages: buildGroqMessages(
-              messages,
-              options.systemPrompt,
-            ),
-            temperature: options.temperature ?? 0.7,
-            max_tokens:
-              options.maxOutputTokens ?? 2048,
+            messages: [
+              {
+                role: 'user',
+                content: 'Reply with OK.',
+              },
+            ],
+            max_tokens: 8,
+            temperature: 0,
           }),
         },
       );
-    } else {
-      return {
-        ok: false,
-        status: 0,
-        kind: 'unknown',
-        message: 'Dieser Anbieter ist nicht aktiviert.',
-      };
-    }
 
-    if (!response.ok) {
-      const message = await readError(response);
+      if (!response.ok) {
+        return {
+          success: false,
+          status: response.status,
+          message: await readError(response),
+        };
+      }
 
-      return {
-        ok: false,
-        status: response.status,
-        kind: classifyHttpError(
-          response.status,
-          message,
-        ),
-        message,
-      };
-    }
-
-    const data = await response.json();
-
-    let text = '';
-
-    if (provider === 'gemini') {
-      text =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((part: { text?: string }) => part.text ?? '')
-          .join('') ?? '';
-    } else {
-      text =
+      const data = await response.json();
+      const text =
         data?.choices?.[0]?.message?.content ?? '';
-    }
 
-    if (!text.trim()) {
       return {
-        ok: false,
+        success: Boolean(text.trim()),
         status: response.status,
-        kind: 'server',
-        message: 'Das Modell hat keinen Text zurückgegeben.',
+        text,
       };
     }
 
     return {
-      ok: true,
-      text: text.trim(),
-      status: response.status,
+      success: false,
+      status: 0,
+      message: 'Nicht unterstützter Anbieter.',
     };
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? redactError(error.message)
-        : 'Unbekannter Netzwerkfehler.';
-
     return {
-      ok: false,
+      success: false,
       status: 0,
-      kind: 'network',
-      message,
+      message: redactMessage(
+        error instanceof Error
+          ? error.message
+          : String(error),
+      ),
     };
   }
 }
@@ -843,14 +906,33 @@ async function probe(
    PROVIDER EXECUTION
 ========================================================= */
 
+type ProviderRunResult = {
+  result: AiResult | null;
+  errorKind?: AiErrorKind;
+  hadModelNotFound: boolean;
+};
+
 async function runProvider(
   provider: ProviderId,
-  messages: AiMessage[],
-  options: ProbeOptions,
+  request: AiRequest,
   attempts: AttemptReport[],
-): Promise<AiResult | null> {
+): Promise<ProviderRunResult> {
+  const apiKey = await getProviderKey(provider);
+
+  if (!apiKey) {
+    return {
+      result: null,
+      errorKind: 'key',
+      hadModelNotFound: false,
+    };
+  }
+
   if (isProviderBlocked(provider)) {
-    return null;
+    return {
+      result: null,
+      errorKind: 'limit',
+      hadModelNotFound: false,
+    };
   }
 
   const models =
@@ -858,51 +940,166 @@ async function runProvider(
       ? await geminiModelChain()
       : await groqModelChain();
 
+  let lastError: AiErrorKind = 'model';
+  let hadModelNotFound = false;
+
   for (const model of models) {
-    const result = await probe(
-      provider,
-      model,
-      messages,
-      options,
-    );
+    if (isModelBlocked(provider, model)) {
+      continue;
+    }
 
-    attempts.push({
-      provider,
-      model,
-      status: result.status,
-      message: result.message,
-    });
+    await waitForRequestGap();
 
-    if (result.ok && result.text) {
+    try {
+      let response: Response;
+
       if (provider === 'gemini') {
-        await setHealedModel(model);
+        const body: Record<string, unknown> = {
+          contents: buildGeminiContents(request.messages),
+          generationConfig: {
+            temperature: request.temperature ?? 0.7,
+            maxOutputTokens:
+              request.maxOutputTokens ?? 2048,
+          },
+        };
+
+        const systemInstruction =
+          buildGeminiSystemInstruction(request);
+
+        if (systemInstruction) {
+          body.systemInstruction = systemInstruction;
+        }
+
+        response = await fetchWithTimeout(
+          `${PROVIDER_INFO.gemini.apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          },
+        );
+      } else {
+        response = await fetchWithTimeout(
+          `${PROVIDER_INFO.groq.apiBase}/chat/completions`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model,
+              messages: buildGroqMessages(request),
+              temperature: request.temperature ?? 0.7,
+              max_tokens:
+                request.maxOutputTokens ?? 2048,
+            }),
+          },
+        );
+      }
+
+      if (!response.ok) {
+        const message = await readError(response);
+        const kind = classifyError(
+          response.status,
+          message,
+        );
+
+        attempts.push({
+          provider,
+          model,
+          status: response.status,
+          message,
+        });
+
+        lastError = kind;
+
+        if (kind === 'model') {
+          hadModelNotFound = true;
+          setModelCooldown(provider, model);
+          continue;
+        }
+
+        if (kind === 'limit' || kind === 'key') {
+          setProviderCooldown(provider, kind);
+
+          return {
+            result: null,
+            errorKind: kind,
+            hadModelNotFound,
+          };
+        }
+
+        if (kind === 'region') {
+          return {
+            result: null,
+            errorKind: kind,
+            hadModelNotFound,
+          };
+        }
+
+        continue;
+      }
+
+      const data = await response.json();
+
+      const text =
+        provider === 'gemini'
+          ? data?.candidates?.[0]?.content?.parts
+              ?.map((part: { text?: string }) => part.text ?? '')
+              .join('')
+          : data?.choices?.[0]?.message?.content;
+
+      if (!text || !String(text).trim()) {
+        attempts.push({
+          provider,
+          model,
+          status: response.status,
+          message: 'Die KI hat keinen Text zurückgegeben.',
+        });
+
+        lastError = 'unknown';
+        continue;
+      }
+
+      if (provider === 'gemini') {
+        await setHealedModel(provider, model);
       }
 
       return {
-        text: result.text,
+        result: {
+          text: String(text).trim(),
+          provider,
+          model,
+          attempts,
+        },
+        hadModelNotFound,
+      };
+    } catch (error) {
+      const message = redactMessage(
+        error instanceof Error
+          ? error.message
+          : String(error),
+      );
+
+      lastError = classifyError(0, message);
+
+      attempts.push({
         provider,
         model,
-        attempts: [...attempts],
-      };
-    }
-
-    const kind = result.kind ?? 'unknown';
-
-    if (
-      kind === 'limit' ||
-      kind === 'key' ||
-      kind === 'region'
-    ) {
-      cooldownProvider(provider, kind);
-      break;
-    }
-
-    if (kind === 'model') {
-      cooldownModel(provider, model);
+        status: 0,
+        message,
+      });
     }
   }
 
-  return null;
+  return {
+    result: null,
+    errorKind: lastError,
+    hadModelNotFound,
+  };
 }
 
 /* =========================================================
@@ -912,127 +1109,158 @@ async function runProvider(
 export async function generateText(
   request: AiRequest,
 ): Promise<AiResult> {
-  const configured: ProviderId[] = [];
-
-  for (const provider of PROVIDERS) {
-    const key = await getProviderKey(provider);
-
-    if (key) {
-      configured.push(provider);
-    }
-  }
-
-  if (configured.length === 0) {
-    throw new AiError(
-      'Bitte hinterlege zuerst einen API-Schlüssel.',
-      'key',
-    );
-  }
-
-  const messages = request.messages ?? [];
-
-  if (messages.length === 0) {
-    throw new AiError(
-      'Die Anfrage enthält keine Nachrichten.',
-      'unknown',
-    );
-  }
-
-  const options: ProbeOptions = {
-    temperature: request.temperature,
-    maxOutputTokens: request.maxOutputTokens,
-    systemPrompt: request.systemPrompt,
-  };
-
   const attempts: AttemptReport[] = [];
 
-  for (const provider of configured) {
-    if (
-      provider !== 'gemini' &&
-      provider !== 'groq'
-    ) {
-      continue;
-    }
+  const configuredProviders = [...PROVIDERS];
 
-    if (
-      provider === 'gemini' &&
-      (await geminiModelChain()).length === 0
-    ) {
-      const healed = await healGemini();
+  let lastError: AiErrorKind = 'key';
 
-      if (!healed) {
+  for (const provider of configuredProviders) {
+    if (provider === 'gemini') {
+      let run = await runProvider(
+        provider,
+        request,
+        attempts,
+      );
+
+      /*
+       * SELF-HEALING:
+       * Wenn alle freigegebenen Modelle mit 404
+       * antworten, wird die aktuelle Google-Modellliste
+       * erneut abgefragt. Danach wird die ursprüngliche
+       * Anfrage mit dem gefundenen Ersatzmodell
+       * wiederholt.
+       *
+       * Pro Anfrage wird höchstens ein Heilungsversuch
+       * durchgeführt.
+       */
+
+      if (
+        !run.result &&
+        run.hadModelNotFound &&
+        !isProviderBlocked('gemini')
+      ) {
+        const healedModel = await healGemini();
+
+        if (healedModel) {
+          run = await runProvider(
+            'gemini',
+            request,
+            attempts,
+          );
+        }
+      }
+
+      if (run.result) {
+        return run.result;
+      }
+
+      lastError = run.errorKind ?? lastError;
+
+      if (
+        lastError === 'limit' ||
+        lastError === 'key' ||
+        lastError === 'region'
+      ) {
         continue;
       }
-    }
+    } else {
+      const run = await runProvider(
+        provider,
+        request,
+        attempts,
+      );
 
-    const result = await runProvider(
-      provider,
-      messages,
-      options,
-      attempts,
-    );
+      if (run.result) {
+        return run.result;
+      }
 
-    if (result) {
-      return result;
+      lastError = run.errorKind ?? lastError;
     }
   }
 
-  const lastAttempt = attempts[attempts.length - 1];
-
-  const kind = lastAttempt
-    ? classifyHttpError(
-        lastAttempt.status,
-        lastAttempt.message ?? '',
-      )
-    : 'unknown';
-
   throw new AiError(
-    lastAttempt?.message ??
-      'Kein verfügbares KI-Modell konnte die Anfrage bearbeiten.',
-    kind,
-    lastAttempt?.provider,
+    'Keine KI-Verbindung war erfolgreich. Bitte überprüfe deine API-Schlüssel, Modellfreigaben und Kontingente.',
+    lastError,
+    undefined,
     attempts,
   );
 }
 
 /* =========================================================
-   STATUS / DIAGNOSTICS
+   STATUS AND MODEL MANAGEMENT
 ========================================================= */
 
 export async function getAiStatus() {
-  const configured: ProviderId[] = [];
+  const configuredProviders: ProviderId[] = [];
 
   for (const provider of PROVIDERS) {
-    if (await getProviderKey(provider)) {
-      configured.push(provider);
+    const key = await getProviderKey(provider);
+
+    if (key) {
+      configuredProviders.push(provider);
     }
   }
 
-  const policy = await loadModelPolicy();
+  const geminiModel = await getHealedModel('gemini');
+  const groqModel = await getHealedModel('groq');
 
   return {
-    configuredProviders: configured,
-    geminiPolicyAvailable:
-      (policy?.gemini.length ?? 0) > 0,
-    geminiApprovedModels:
-      (policy?.gemini ?? []).map(model => model.id),
-    geminiHealedModel:
-      await getHealedModel(),
-    providerCooldowns: {
-      gemini: Math.max(
-        0,
-        (providerBlockedUntil.gemini ?? 0) - Date.now(),
-      ),
-      groq: Math.max(
-        0,
-        (providerBlockedUntil.groq ?? 0) - Date.now(),
-      ),
-    },
+    configuredProviders,
+    geminiModel,
+    groqModel,
+    geminiBlocked: isProviderBlocked('gemini'),
+    groqBlocked: isProviderBlocked('groq'),
   };
 }
 
-export async function refreshGeminiModelPolicy(): Promise<boolean> {
+export async function refreshGeminiModelPolicy():
+  Promise<string | null> {
+  cachedPolicy = null;
+  policyLoadedAt = 0;
+
   const policy = await loadModelPolicy(true);
 
-  return (policy?.gemini.length ?? 0) > 0;
+  if (!policy) {
+    return null;
+  }
+
+  return healGemini();
+}
+
+export async function setAiModel(
+  provider: ProviderId,
+  model: string | null,
+): Promise<void> {
+  if (provider === 'gemini' && model) {
+    const policy = await loadModelPolicy();
+
+    const approved = policy?.gemini.some(
+      (entry) =>
+        entry.id === model &&
+        isApprovedModel(entry),
+    );
+
+    if (!approved) {
+      throw new AiError(
+        'Dieses Gemini-Modell ist nicht in der freigegebenen Modellliste enthalten.',
+        'model',
+        provider,
+      );
+    }
+  }
+
+  await setModelOverride(provider, model);
+}
+
+export async function getAiModel(
+  provider: ProviderId,
+): Promise<string | null> {
+  const override = await getModelOverride(provider);
+
+  if (override) {
+    return override;
+  }
+
+  return getHealedModel(provider);
 }
