@@ -16,7 +16,9 @@ import {
 } from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import VideoStudioScreen from './src/screens/VideoStudioScreen';
+import AISettingsScreen from './src/screens/AISettingsScreen';
 
 import {
   ThemeProvider,
@@ -30,6 +32,7 @@ const tabs = [
   ['brands', 'Marken', '◇'],
   ['create', 'Erstellen', '＋'],
   ['video', 'Video Studio', '▶'],
+  ['ai', 'KI', '⚙'],
 ];
 
 const initial = {
@@ -284,20 +287,35 @@ function MarketingApp() {
   }
 
   if (tab === 'video') {
-  return (
-    <>
-      <StatusBar
-        barStyle={C.barStyle}
-        backgroundColor={C.background}
-      />
+    return (
+      <>
+        <StatusBar
+          barStyle={C.barStyle}
+          backgroundColor={C.background}
+        />
 
-      <VideoStudioScreen
-        onBack={() => setTab('home')}
-        onSave={() => {}}
-      />
-    </>
-  );
-}
+        <VideoStudioScreen
+          onBack={() => setTab('home')}
+          onSave={() => {}}
+        />
+      </>
+    );
+  }
+
+  if (tab === 'ai') {
+    return (
+      <>
+        <StatusBar
+          barStyle={C.barStyle}
+          backgroundColor={C.background}
+        />
+
+        <AISettingsScreen
+          onBack={() => setTab('home')}
+        />
+      </>
+    );
+  }
 
   return (
     <SafeAreaView
