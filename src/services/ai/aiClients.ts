@@ -544,7 +544,7 @@ async function listGeminiModels(
   apiKey: string,
 ): Promise<GeminiModelInfo[]> {
   const response = await fetchWithTimeout(
-    `${PROVIDER_INFO.gemini.apiBase}/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
+    `${PROVIDER_INFO.gemini.base}/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
     { method: 'GET' },
   );
 
@@ -626,7 +626,7 @@ async function listGroqModels(
   apiKey: string,
 ): Promise<GroqModelInfo[]> {
   const response = await fetchWithTimeout(
-    `${PROVIDER_INFO.groq.apiBase}/models`,
+    `${PROVIDER_INFO.groq.base}/models`,
     {
       method: 'GET',
       headers: {
@@ -931,7 +931,7 @@ async function probe(
 
     if (provider === 'gemini') {
       response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: {
@@ -953,7 +953,7 @@ async function probe(
       );
     } else {
       response = await fetchWithTimeout(
-        `${PROVIDER_INFO.groq.apiBase}/chat/completions`,
+        `${PROVIDER_INFO.groq.base}/chat/completions`,
         {
           method: 'POST',
           headers: {
@@ -1139,7 +1139,7 @@ async function runProvider(
         }
 
         response = await fetchWithTimeout(
-          `${PROVIDER_INFO.gemini.apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
             headers: {
@@ -1150,7 +1150,7 @@ async function runProvider(
         );
       } else {
         response = await fetchWithTimeout(
-          `${PROVIDER_INFO.groq.apiBase}/chat/completions`,
+          `${PROVIDER_INFO.groq.base}/chat/completions`,
           {
             method: 'POST',
             headers: {
