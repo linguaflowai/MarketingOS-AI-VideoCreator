@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -13,11 +13,13 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { useColors } from '../theme/ThemeContext';
 import { generateText } from '../services/ai/aiClients';
 
 const STORAGE_KEY = '@marketingos_video_drafts';
+const EXPORT_FOLDER_KEY = '@marketingos_video_export_folder';
 
 const PLATFORMS = ['TikTok', 'Instagram', 'YouTube'];
 
@@ -26,6 +28,45 @@ const FORMATS = [
   { label: 'Querformat', value: '16:9' },
   { label: 'Quadrat', value: '1:1' },
 ];
+
+function createId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function sanitizeFileName(value) {
+  return (value || 'Videoentwurf')
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 70);
+}
+
+function createDraftText(draft) {
+  const sceneText = (draft.scenes || [])
+    .map((scene, index) =>
+      `SZENE ${index + 1}: ${scene.title}\n${scene.description}`
+    )
+    .join('\n\n');
+
+  return [
+    'MARKETINGOS AI – VIDEOENTWURF',
+    '================================',
+    '',
+    `Titel: ${draft.title}`,
+    `Plattform: ${draft.platform}`,
+    `Videoformat: ${draft.format}`,
+    `Gespeichert: ${new Date(draft.updatedAt).toLocaleString('de-DE')}`,
+    '',
+    'VIDEOSKRIPT',
+    '------------',
+    draft.script || 'Noch kein Skript vorhanden.',
+    '',
+    'SZENENPLANUNG',
+    '-------------',
+    sceneText || 'Noch keine Szenen vorhanden.',
+    '',
+    'Erstellt mit MarketingOS AI',
+  ].join('\n');
+}
 
 export default function VideoStudioScreen({ onBack, onSave }) {
   const C = useColors();
@@ -58,14 +99,153 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   const [saving, setSaving] = useState(false);
   const [aiAction, setAiAction] = useState(null);
 
-  const addScene = () => {
-    const nextNumber = scenes.length + 1;
+  const [drafts, setDrafts] = useState([]);
+  const [activeDraftId, setActiveDraftId] = useState(null);
+  const [showDrafts, setShowDrafts] = useState(false);
+  const [exportingId, setExportingId] = useState(null);
 
+  useEffect(() => {
+    loadDrafts();
+  }, []);
+
+  const loadDrafts = async () => {
+    try {
+      const stored = await AsyncStorage.getItem(STORAGE_KEY);
+      const parsed = stored ? JSON.parse(stored) : [];
+
+      if (Array.isArray(parsed)) {
+        setDrafts(
+          parsed.sort(
+            (a, b) =>
+              new Date(b.updatedAt || 0) -
+              new Date(a.updatedAt || 0)
+          )
+        );
+      }
+    } catch (error) {
+      console.error('[VideoStudio] Load drafts error:', error);
+      Alert.alert(
+        'Ladefehler',
+        'Die gespeicherten Entwürfe konnten nicht geladen werden.'
+      );
+    }
+  };
+
+  const persistDrafts = async updatedDrafts => {
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(updatedDrafts)
+    );
+    setDrafts(updatedDrafts);
+  };
+
+  const openDraft = draft => {
+    Alert.alert(
+      'Entwurf öffnen',
+      `Möchtest du „${draft.title}“ öffnen? Deine aktuellen Eingaben werden dadurch ersetzt.`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Öffnen',
+          onPress: () => {
+            setTitle(draft.title || '');
+            setPlatform(draft.platform || 'TikTok');
+            setFormat(draft.format || '9:16');
+            setScript(draft.script || '');
+            setScenes(
+              Array.isArray(draft.scenes) && draft.scenes.length
+                ? draft.scenes
+                : [{ id: createId(), title: 'Szene 1', description: '' }]
+            );
+            setActiveDraftId(draft.id);
+            setShowDrafts(false);
+          },
+        },
+      ]
+    );
+  };
+
+  const startNewDraft = () => {
+    if (
+      title.trim() ||
+      script.trim() ||
+      scenes.some(scene => scene.description.trim())
+    ) {
+      Alert.alert(
+        'Neues Projekt',
+        'Möchtest du ein neues Projekt beginnen? Nicht gespeicherte Änderungen gehen verloren.',
+        [
+          { text: 'Abbrechen', style: 'cancel' },
+          {
+            text: 'Neues Projekt',
+            onPress: resetEditor,
+          },
+        ]
+      );
+    } else {
+      resetEditor();
+    }
+  };
+
+  const resetEditor = () => {
+    setTitle('');
+    setPlatform('TikTok');
+    setFormat('9:16');
+    setScript('');
+    setScenes([
+      { id: createId(), title: 'Szene 1', description: '' },
+    ]);
+    setActiveDraftId(null);
+    setShowDrafts(false);
+  };
+
+  const deleteDraft = draft => {
+    Alert.alert(
+      'Entwurf löschen',
+      `Möchtest du „${draft.title}“ endgültig aus der App löschen?`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Löschen',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const updated = drafts.filter(
+                item => item.id !== draft.id
+              );
+
+              await persistDrafts(updated);
+
+              if (activeDraftId === draft.id) {
+                resetEditor();
+              }
+
+              Alert.alert(
+                'Gelöscht',
+                'Der Entwurf wurde aus der App entfernt.'
+              );
+            } catch (error) {
+              console.error(
+                '[VideoStudio] Delete draft error:',
+                error
+              );
+              Alert.alert(
+                'Löschen fehlgeschlagen',
+                'Der Entwurf konnte nicht gelöscht werden.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const addScene = () => {
     setScenes(previous => [
       ...previous,
       {
-        id: `${Date.now()}-${previous.length}`,
-        title: `Szene ${nextNumber}`,
+        id: createId(),
+        title: `Szene ${previous.length + 1}`,
         description: '',
       },
     ]);
@@ -108,9 +288,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       return;
     }
 
-    if (aiAction) {
-      return;
-    }
+    if (aiAction) return;
 
     try {
       setAiAction('script');
@@ -132,8 +310,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
               `Thema: ${title.trim()}\n` +
               `Plattform: ${platform}\n` +
               `Videoformat: ${format}\n\n` +
-              `Das Skript soll einen starken Einstieg, einen verständlichen Hauptteil und einen passenden Abschluss mit Handlungsaufforderung enthalten. ` +
-              `Passe Länge und Sprache an die Plattform an.`,
+              `Das Skript soll einen starken Einstieg, einen verständlichen Hauptteil und einen passenden Abschluss mit Handlungsaufforderung enthalten. Passe Länge und Sprache an die Plattform an.`,
           },
         ],
       });
@@ -170,9 +347,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       return;
     }
 
-    if (aiAction) {
-      return;
-    }
+    if (aiAction) return;
 
     try {
       setAiAction('scenes');
@@ -222,9 +397,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         !Array.isArray(parsed.scenes) ||
         parsed.scenes.length === 0
       ) {
-        throw new Error(
-          'Die KI hat keine Szenen erstellt.'
-        );
+        throw new Error('Die KI hat keine Szenen erstellt.');
       }
 
       const generatedScenes = parsed.scenes
@@ -235,7 +408,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             typeof scene.description === 'string'
         )
         .map((scene, index) => ({
-          id: `${Date.now()}-${index}`,
+          id: createId(),
           title: scene.title.trim() || `Szene ${index + 1}`,
           description: scene.description.trim(),
         }));
@@ -264,8 +437,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setAiAction(null);
     }
   };
-  
-  /* =====================================================
+    /* =====================================================
      ENTWURF SPEICHERN
   ===================================================== */
 
@@ -282,7 +454,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setSaving(true);
 
       const draft = {
-        id: Date.now().toString(),
+        id: activeDraftId || createId(),
         title: title.trim(),
         platform,
         format,
@@ -292,17 +464,21 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       };
 
       const stored = await AsyncStorage.getItem(STORAGE_KEY);
-      const drafts = stored ? JSON.parse(stored) : [];
+      const existingDrafts = stored
+        ? JSON.parse(stored)
+        : [];
+
+      const safeDrafts = Array.isArray(existingDrafts)
+        ? existingDrafts
+        : [];
 
       const updatedDrafts = [
         draft,
-        ...drafts.filter(item => item.id !== draft.id),
+        ...safeDrafts.filter(item => item.id !== draft.id),
       ];
 
-      await AsyncStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(updatedDrafts)
-      );
+      await persistDrafts(updatedDrafts);
+      setActiveDraftId(draft.id);
 
       if (onSave) {
         onSave(draft);
@@ -310,7 +486,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
       Alert.alert(
         'Gespeichert',
-        'Dein Videoentwurf wurde auf diesem Gerät gespeichert.'
+        'Dein Entwurf ist jetzt in der Entwurfsliste verfügbar.'
       );
     } catch (error) {
       console.error('[VideoStudio] Save error:', error);
@@ -322,6 +498,139 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  /* =====================================================
+     ANDROID-ORDNER FÜR EXPORT AUSWÄHLEN
+  ===================================================== */
+
+  const chooseExportFolder = async () => {
+    if (Platform.OS !== 'android') {
+      throw new Error(
+        'Die direkte Ordnerauswahl ist derzeit nur für Android eingerichtet.'
+      );
+    }
+
+    const SAF = FileSystem.StorageAccessFramework;
+
+    if (!SAF) {
+      throw new Error(
+        'Die Android-Dateiverwaltung ist nicht verfügbar.'
+      );
+    }
+
+    const initialFolder =
+      SAF.getUriForDirectoryInRoot('Download');
+
+    const permission =
+      await SAF.requestDirectoryPermissionsAsync(
+        initialFolder
+      );
+
+    if (!permission.granted) {
+      return null;
+    }
+
+    await AsyncStorage.setItem(
+      EXPORT_FOLDER_KEY,
+      permission.directoryUri
+    );
+
+    return permission.directoryUri;
+  };
+
+  /* =====================================================
+     ENTWURF ALS TXT-DATEI EXPORTIEREN
+  ===================================================== */
+
+  const exportDraft = async draft => {
+    if (exportingId) return;
+
+    try {
+      setExportingId(draft.id);
+
+      let folderUri = await AsyncStorage.getItem(
+        EXPORT_FOLDER_KEY
+      );
+
+      const SAF = FileSystem.StorageAccessFramework;
+
+      if (!folderUri) {
+        folderUri = await chooseExportFolder();
+      }
+
+      if (!folderUri) {
+        Alert.alert(
+          'Export abgebrochen',
+          'Es wurde kein Speicherordner ausgewählt.'
+        );
+        return;
+      }
+
+      const datePart = new Date()
+        .toISOString()
+        .replace(/[:.]/g, '-')
+        .slice(0, 19);
+
+      const fileName =
+        `${sanitizeFileName(draft.title)}_${datePart}`;
+
+      const fileUri = await SAF.createFileAsync(
+        folderUri,
+        fileName,
+        'text/plain'
+      );
+
+      await FileSystem.writeAsStringAsync(
+        fileUri,
+        createDraftText(draft),
+        { encoding: FileSystem.EncodingType.UTF8 }
+      );
+
+      Alert.alert(
+        'Export erfolgreich',
+        `Die Datei wurde im ausgewählten Ordner gespeichert.\n\nDatei: ${fileName}.txt`
+      );
+    } catch (error) {
+      console.error('[VideoStudio] Export error:', error);
+
+      Alert.alert(
+        'Export fehlgeschlagen',
+        error?.message ||
+          'Die Datei konnte nicht gespeichert werden. Bitte wähle den Speicherordner erneut aus.'
+      );
+
+      /*
+       * Falls Android den gespeicherten Ordnerzugriff
+       * nicht mehr erlaubt, wird die Auswahl beim
+       * nächsten Export erneut angefordert.
+       */
+      await AsyncStorage.removeItem(EXPORT_FOLDER_KEY);
+    } finally {
+      setExportingId(null);
+    }
+  };
+
+  const exportCurrentDraft = async () => {
+    if (!title.trim()) {
+      Alert.alert(
+        'Titel fehlt',
+        'Bitte gib deinem Videoprojekt zuerst einen Titel.'
+      );
+      return;
+    }
+
+    const draft = {
+      id: activeDraftId || createId(),
+      title: title.trim(),
+      platform,
+      format,
+      script,
+      scenes,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await exportDraft(draft);
   };
 
   /* =====================================================
@@ -352,15 +661,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     </TouchableOpacity>
   );
 
-  /* =====================================================
-     KI-BUTTON
-  ===================================================== */
-
-  const AiButton = ({
-    label,
-    action,
-    onPress,
-  }) => {
+  const AiButton = ({ label, action, onPress }) => {
     const loading = aiAction === action;
 
     return (
@@ -380,6 +681,73 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     );
   };
 
+  /* =====================================================
+     ENTWURFSKARTE
+  ===================================================== */
+
+  const DraftCard = ({ draft }) => {
+    const date = draft.updatedAt
+      ? new Date(draft.updatedAt).toLocaleString('de-DE')
+      : 'Kein Datum';
+
+    return (
+      <View style={styles.draftCard}>
+        <View style={styles.draftCardHeader}>
+          <View style={styles.draftInfo}>
+            <Text style={styles.draftTitle}>
+              {draft.title || 'Unbenannter Entwurf'}
+            </Text>
+
+            <Text style={styles.draftMeta}>
+              {draft.platform || 'Keine Plattform'} · {draft.format || 'Kein Format'}
+            </Text>
+
+            <Text style={styles.draftDate}>
+              Zuletzt gespeichert: {date}
+            </Text>
+          </View>
+
+          {activeDraftId === draft.id && (
+            <Text style={styles.activeDraftLabel}>
+              Geöffnet
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.draftActions}>
+          <TouchableOpacity
+            style={styles.draftOpenButton}
+            onPress={() => openDraft(draft)}
+          >
+            <Text style={styles.draftOpenText}>
+              Öffnen
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.draftExportButton}
+            onPress={() => exportDraft(draft)}
+            disabled={Boolean(exportingId)}
+          >
+            <Text style={styles.draftExportText}>
+              {exportingId === draft.id
+                ? 'Exportiert...'
+                : 'Export'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.draftDeleteButton}
+            onPress={() => deleteDraft(draft)}
+          >
+            <Text style={styles.draftDeleteText}>
+              Löschen
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
   /* =====================================================
      HAUPTANSICHT
   ===================================================== */
@@ -416,172 +784,290 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         >
           <View style={styles.introCard}>
             <Text style={styles.introTitle}>
-              Neues Videoprojekt
+              Video-Projekte
             </Text>
+
             <Text style={styles.introDescription}>
-              Plane deine Inhalte und bereite dein Social-Media-Video vor.
-            </Text>
-          </View>
-
-          <SectionTitle>1. Projektname</SectionTitle>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Zum Beispiel: Linguaflow Produktvideo"
-            placeholderTextColor={colors.muted}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={100}
-          />
-
-          <SectionTitle>2. Social-Media-Plattform</SectionTitle>
-
-          <View style={styles.choiceRow}>
-            {PLATFORMS.map(item => (
-              <ChoiceButton
-                key={item}
-                label={item}
-                selected={platform === item}
-                onPress={() => setPlatform(item)}
-              />
-            ))}
-          </View>
-
-          <SectionTitle>3. Videoformat</SectionTitle>
-
-          <View style={styles.formatContainer}>
-            {FORMATS.map(item => (
-              <ChoiceButton
-                key={item.value}
-                label={`${item.label}\n${item.value}`}
-                selected={format === item.value}
-                onPress={() => setFormat(item.value)}
-              />
-            ))}
-          </View>
-
-          <SectionTitle>4. Videoskript</SectionTitle>
-
-          <View style={styles.editorCard}>
-            <Text style={styles.fieldLabel}>
-              Was soll im Video gesagt werden?
+              Erstelle Videoskripte, plane Szenen und verwalte deine gespeicherten Projekte.
             </Text>
 
-            <TextInput
-              style={styles.scriptInput}
-              placeholder="Schreibe hier deinen Videotext..."
-              placeholderTextColor={colors.muted}
-              value={script}
-              onChangeText={setScript}
-              multiline
-              textAlignVertical="top"
-            />
+            <View style={styles.introActions}>
+              <TouchableOpacity
+                style={styles.introActionButton}
+                onPress={() => {
+                  loadDrafts();
+                  setShowDrafts(previous => !previous);
+                }}
+              >
+                <Text style={styles.introActionText}>
+                  {showDrafts
+                    ? 'Editor anzeigen'
+                    : `Meine Entwürfe (${drafts.length})`}
+                </Text>
+              </TouchableOpacity>
 
-            <Text style={styles.characterCount}>
-              {script.length} Zeichen
-            </Text>
-
-            <AiButton
-              label="Skript mit KI erstellen"
-              action="script"
-              onPress={generateScriptWithAI}
-            />
-          </View>
-          <View style={styles.sceneHeader}>
-            <SectionTitle>5. Szenenplanung</SectionTitle>
-
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={addScene}
-            >
-              <Text style={styles.addButtonText}>
-                + Szene
-              </Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.newProjectButton}
+                onPress={startNewDraft}
+              >
+                <Text style={styles.newProjectText}>
+                  + Neues Projekt
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <AiButton
-            label="Szenen mit KI erstellen"
-            action="scenes"
-            onPress={generateScenesWithAI}
-          />
-
-          {scenes.map((scene, index) => (
-            <View key={scene.id} style={styles.sceneCard}>
-              <View style={styles.sceneCardHeader}>
-                <Text style={styles.sceneNumber}>
-                  SZENE {index + 1}
+          {showDrafts ? (
+            <View>
+              <View style={styles.draftListHeader}>
+                <Text style={styles.draftListTitle}>
+                  Gespeicherte Entwürfe
                 </Text>
 
+                <Text style={styles.draftCount}>
+                  {drafts.length} Projekte
+                </Text>
+              </View>
+
+              {drafts.length === 0 ? (
+                <View style={styles.emptyDraftCard}>
+                  <Text style={styles.emptyDraftTitle}>
+                    Noch keine Entwürfe
+                  </Text>
+
+                  <Text style={styles.emptyDraftText}>
+                    Deine gespeicherten Videoprojekte erscheinen hier. Erstelle zuerst ein Projekt und speichere es.
+                  </Text>
+                </View>
+              ) : (
+                drafts.map(draft => (
+                  <DraftCard
+                    key={draft.id}
+                    draft={draft}
+                  />
+                ))
+              )}
+
+              <TouchableOpacity
+                style={styles.backToEditorButton}
+                onPress={() => setShowDrafts(false)}
+              >
+                <Text style={styles.backToEditorText}>
+                  Zurück zum Editor
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <View style={styles.editorHeading}>
+                <Text style={styles.editorHeadingTitle}>
+                  {activeDraftId
+                    ? 'Entwurf bearbeiten'
+                    : 'Neues Videoprojekt'}
+                </Text>
+
+                {activeDraftId && (
+                  <Text style={styles.editingLabel}>
+                    Gespeicherter Entwurf
+                  </Text>
+                )}
+              </View>
+
+              <SectionTitle>1. Projektname</SectionTitle>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Zum Beispiel: Linguaflow Produktvideo"
+                placeholderTextColor={colors.muted}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={100}
+              />
+
+              <SectionTitle>2. Social-Media-Plattform</SectionTitle>
+
+              <View style={styles.choiceRow}>
+                {PLATFORMS.map(item => (
+                  <ChoiceButton
+                    key={item}
+                    label={item}
+                    selected={platform === item}
+                    onPress={() => setPlatform(item)}
+                  />
+                ))}
+              </View>
+
+              <SectionTitle>3. Videoformat</SectionTitle>
+
+              <View style={styles.formatContainer}>
+                {FORMATS.map(item => (
+                  <ChoiceButton
+                    key={item.value}
+                    label={`${item.label}\n${item.value}`}
+                    selected={format === item.value}
+                    onPress={() => setFormat(item.value)}
+                  />
+                ))}
+              </View>
+
+              <SectionTitle>4. Videoskript</SectionTitle>
+
+              <View style={styles.editorCard}>
+                <Text style={styles.fieldLabel}>
+                  Was soll im Video gesagt werden?
+                </Text>
+
+                <TextInput
+                  style={styles.scriptInput}
+                  placeholder="Schreibe hier deinen Videotext..."
+                  placeholderTextColor={colors.muted}
+                  value={script}
+                  onChangeText={setScript}
+                  multiline
+                  textAlignVertical="top"
+                />
+
+                <Text style={styles.characterCount}>
+                  {script.length} Zeichen
+                </Text>
+
+                <AiButton
+                  label="Skript mit KI erstellen"
+                  action="script"
+                  onPress={generateScriptWithAI}
+                />
+              </View>
+
+              <View style={styles.sceneHeader}>
+                <SectionTitle>5. Szenenplanung</SectionTitle>
+
                 <TouchableOpacity
-                  onPress={() => removeScene(scene.id)}
+                  style={styles.addButton}
+                  onPress={addScene}
                 >
-                  <Text style={styles.deleteText}>
-                    Entfernen
+                  <Text style={styles.addButtonText}>
+                    + Szene
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              <TextInput
-                style={styles.sceneTitleInput}
-                value={scene.title}
-                onChangeText={value =>
-                  updateScene(scene.id, 'title', value)
-                }
-                placeholder="Szenentitel"
-                placeholderTextColor={colors.muted}
+              <AiButton
+                label="Szenen mit KI erstellen"
+                action="scenes"
+                onPress={generateScenesWithAI}
               />
 
-              <TextInput
-                style={styles.sceneDescriptionInput}
-                value={scene.description}
-                onChangeText={value =>
-                  updateScene(scene.id, 'description', value)
-                }
-                placeholder="Was soll in dieser Szene passieren?"
-                placeholderTextColor={colors.muted}
-                multiline
-                textAlignVertical="top"
-              />
-            </View>
-          ))}
+              {scenes.map((scene, index) => (
+                <View key={scene.id} style={styles.sceneCard}>
+                  <View style={styles.sceneCardHeader}>
+                    <Text style={styles.sceneNumber}>
+                      SZENE {index + 1}
+                    </Text>
 
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>
-              Projektübersicht
-            </Text>
+                    <TouchableOpacity
+                      onPress={() => removeScene(scene.id)}
+                    >
+                      <Text style={styles.deleteText}>
+                        Entfernen
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Plattform</Text>
-              <Text style={styles.summaryValue}>{platform}</Text>
-            </View>
+                  <TextInput
+                    style={styles.sceneTitleInput}
+                    value={scene.title}
+                    onChangeText={value =>
+                      updateScene(scene.id, 'title', value)
+                    }
+                    placeholder="Szenentitel"
+                    placeholderTextColor={colors.muted}
+                  />
 
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Format</Text>
-              <Text style={styles.summaryValue}>{format}</Text>
-            </View>
+                  <TextInput
+                    style={styles.sceneDescriptionInput}
+                    value={scene.description}
+                    onChangeText={value =>
+                      updateScene(scene.id, 'description', value)
+                    }
+                    placeholder="Was soll in dieser Szene passieren?"
+                    placeholderTextColor={colors.muted}
+                    multiline
+                    textAlignVertical="top"
+                  />
+                </View>
+              ))}
 
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Szenen</Text>
-              <Text style={styles.summaryValue}>
-                {scenes.length}
-              </Text>
-            </View>
-          </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryTitle}>
+                  Projektübersicht
+                </Text>
 
-          <TouchableOpacity
-            style={[
-              styles.saveButton,
-              saving && styles.disabledButton,
-            ]}
-            onPress={saveDraft}
-            disabled={saving}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.saveButtonText}>
-              {saving ? 'Wird gespeichert...' : 'Entwurf speichern'}
-            </Text>
-          </TouchableOpacity>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Plattform</Text>
+                  <Text style={styles.summaryValue}>
+                    {platform}
+                  </Text>
+                </View>
+
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Format</Text>
+                  <Text style={styles.summaryValue}>
+                    {format}
+                  </Text>
+                </View>
+
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Szenen</Text>
+                  <Text style={styles.summaryValue}>
+                    {scenes.length}
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.saveButton,
+                  saving && styles.disabledButton,
+                ]}
+                onPress={saveDraft}
+                disabled={saving}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.saveButtonText}>
+                  {saving
+                    ? 'Wird gespeichert...'
+                    : activeDraftId
+                      ? 'Änderungen speichern'
+                      : 'Entwurf speichern'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.exportCurrentButton}
+                onPress={exportCurrentDraft}
+                disabled={Boolean(exportingId)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.exportCurrentText}>
+                  {exportingId
+                    ? 'Export wird vorbereitet...'
+                    : 'Als TXT-Datei exportieren'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.showDraftsButton}
+                onPress={() => {
+                  loadDrafts();
+                  setShowDrafts(true);
+                }}
+              >
+                <Text style={styles.showDraftsText}>
+                  Meine gespeicherten Entwürfe ({drafts.length})
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
 
           <Text style={styles.footerText}>
             MarketingOS AI · Video Studio
@@ -652,6 +1138,50 @@ function createStyles(COLORS) {
       color: COLORS.muted,
       fontSize: 14,
       lineHeight: 21,
+    },
+    introActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 9,
+      marginTop: 17,
+    },
+    introActionButton: {
+      backgroundColor: COLORS.selectedBackground,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 10,
+      paddingVertical: 11,
+      paddingHorizontal: 13,
+    },
+    introActionText: {
+      color: COLORS.selectedText,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    newProjectButton: {
+      backgroundColor: COLORS.primary,
+      borderRadius: 10,
+      paddingVertical: 11,
+      paddingHorizontal: 13,
+    },
+    newProjectText: {
+      color: COLORS.text,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    editorHeading: {
+      marginBottom: 15,
+    },
+    editorHeadingTitle: {
+      color: COLORS.text,
+      fontSize: 19,
+      fontWeight: '800',
+    },
+    editingLabel: {
+      color: COLORS.secondary,
+      fontSize: 12,
+      marginTop: 5,
+      fontWeight: '700',
     },
     sectionTitle: {
       color: COLORS.text,
@@ -846,13 +1376,166 @@ function createStyles(COLORS) {
       alignItems: 'center',
       marginTop: 5,
     },
-    disabledButton: {
-      opacity: 0.6,
-    },
     saveButtonText: {
       color: COLORS.text,
       fontSize: 15,
       fontWeight: '800',
+    },
+    exportCurrentButton: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 13,
+      padding: 15,
+      alignItems: 'center',
+      marginTop: 12,
+    },
+    exportCurrentText: {
+      color: COLORS.selectedText,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    showDraftsButton: {
+      padding: 15,
+      alignItems: 'center',
+      marginTop: 7,
+    },
+    showDraftsText: {
+      color: COLORS.secondary,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    draftListHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    draftListTitle: {
+      color: COLORS.text,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    draftCount: {
+      color: COLORS.muted,
+      fontSize: 12,
+    },
+    draftCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: 13,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: 15,
+      marginBottom: 12,
+    },
+    draftCardHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+    },
+    draftInfo: {
+      flex: 1,
+    },
+    draftTitle: {
+      color: COLORS.text,
+      fontSize: 15,
+      fontWeight: '800',
+      marginBottom: 6,
+    },
+    draftMeta: {
+      color: COLORS.secondary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    draftDate: {
+      color: COLORS.muted,
+      fontSize: 11,
+      marginTop: 7,
+    },
+    activeDraftLabel: {
+      color: COLORS.selectedText,
+      fontSize: 10,
+      fontWeight: '800',
+      marginLeft: 8,
+    },
+    draftActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 15,
+    },
+    draftOpenButton: {
+      backgroundColor: COLORS.primary,
+      borderRadius: 8,
+      paddingVertical: 9,
+      paddingHorizontal: 13,
+    },
+    draftOpenText: {
+      color: COLORS.text,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    draftExportButton: {
+      backgroundColor: COLORS.selectedBackground,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 8,
+      paddingVertical: 9,
+      paddingHorizontal: 13,
+    },
+    draftExportText: {
+      color: COLORS.selectedText,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    draftDeleteButton: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.danger,
+      borderRadius: 8,
+      paddingVertical: 9,
+      paddingHorizontal: 13,
+    },
+    draftDeleteText: {
+      color: COLORS.danger,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    emptyDraftCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: 13,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: 20,
+      marginBottom: 15,
+    },
+    emptyDraftTitle: {
+      color: COLORS.text,
+      fontSize: 16,
+      fontWeight: '800',
+      marginBottom: 8,
+    },
+    emptyDraftText: {
+      color: COLORS.muted,
+      fontSize: 13,
+      lineHeight: 20,
+    },
+    backToEditorButton: {
+      backgroundColor: COLORS.selectedBackground,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 11,
+      padding: 14,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    backToEditorText: {
+      color: COLORS.selectedText,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    disabledButton: {
+      opacity: 0.6,
     },
     footerText: {
       color: COLORS.muted,
