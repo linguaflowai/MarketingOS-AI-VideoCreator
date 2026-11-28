@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
@@ -8,22 +9,17 @@ import {
   Pressable,
   TextInput,
   Alert,
+  Image,
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VideoStudioScreen from './src/screens/VideoStudioScreen';
 
-const C = {
-  bg: '#0B1020',
-  panel: '#141C31',
-  panel2: '#1B2741',
-  line: '#293653',
-  text: '#F4F7FF',
-  muted: '#9AA8C2',
-  accent: '#8B7CFF',
-  cyan: '#42D6C5',
-  orange: '#FFB86B',
-};
+import {
+  ThemeProvider,
+  useColors,
+  useThemeMode,
+} from './src/theme/ThemeContext';
 
 const tabs = [
   ['home', 'Übersicht', '⌂'],
@@ -45,19 +41,26 @@ const initial = {
 };
 
 function Btn({ title, onPress, secondary }) {
+  const C = useColors();
+
   return (
     <Pressable
       onPress={onPress}
       style={{
-        backgroundColor: secondary ? C.panel2 : C.accent,
+        backgroundColor: secondary ? C.card : C.accent,
         padding: 14,
         borderRadius: 13,
         alignItems: 'center',
         borderWidth: secondary ? 1 : 0,
-        borderColor: C.line,
+        borderColor: C.cardBorder,
       }}
     >
-      <Text style={{ color: C.text, fontWeight: '800' }}>
+      <Text
+        style={{
+          color: secondary ? C.text : '#050914',
+          fontWeight: '800',
+        }}
+      >
         {title}
       </Text>
     </Pressable>
@@ -65,15 +68,17 @@ function Btn({ title, onPress, secondary }) {
 }
 
 function Field({ value, onChangeText, placeholder }) {
+  const C = useColors();
+
   return (
     <TextInput
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      placeholderTextColor={C.muted}
+      placeholderTextColor={C.textMuted}
       style={{
-        backgroundColor: '#0E1629',
-        borderColor: C.line,
+        backgroundColor: C.background,
+        borderColor: C.cardBorder,
         borderWidth: 1,
         borderRadius: 12,
         padding: 14,
@@ -85,11 +90,13 @@ function Field({ value, onChangeText, placeholder }) {
 }
 
 function Card({ children }) {
+  const C = useColors();
+
   return (
     <View
       style={{
-        backgroundColor: C.panel,
-        borderColor: C.line,
+        backgroundColor: C.card,
+        borderColor: C.cardBorder,
         borderWidth: 1,
         borderRadius: 17,
         padding: 16,
@@ -101,7 +108,66 @@ function Card({ children }) {
   );
 }
 
-function App() {
+function ThemeSelector() {
+  const C = useColors();
+  const { mode, setMode } = useThemeMode();
+
+  const options = [
+    ['dark', 'Dunkel'],
+    ['light', 'Hell'],
+    ['system', 'System'],
+  ];
+
+  return (
+    <View style={{ marginTop: 12 }}>
+      <Text
+        style={{
+          color: C.text,
+          fontWeight: '800',
+          marginBottom: 9,
+        }}
+      >
+        Erscheinungsbild
+      </Text>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {options.map(([value, label]) => {
+          const active = mode === value;
+
+          return (
+            <Pressable
+              key={value}
+              onPress={() => setMode(value)}
+              style={{
+                flex: 1,
+                paddingVertical: 11,
+                borderRadius: 10,
+                alignItems: 'center',
+                backgroundColor: active ? C.accentSoft : C.card,
+                borderWidth: 1,
+                borderColor: active ? C.accent : C.cardBorder,
+              }}
+            >
+              <Text
+                style={{
+                  color: active ? C.accentText : C.textMuted,
+                  fontSize: 12,
+                  fontWeight: '800',
+                }}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function MarketingApp() {
+  const C = useColors();
+
   const [tab, setTab] = useState('home');
   const [data, setData] = useState(initial);
   const [brand, setBrand] = useState('');
@@ -165,10 +231,7 @@ function App() {
 
     setBrand('');
 
-    Alert.alert(
-      'Gespeichert',
-      'Das Markenprofil wurde angelegt.'
-    );
+    Alert.alert('Gespeichert', 'Das Markenprofil wurde angelegt.');
   };
 
   const addProject = () => {
@@ -199,12 +262,15 @@ function App() {
       <SafeAreaView
         style={{
           flex: 1,
-          backgroundColor: C.bg,
+          backgroundColor: C.background,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        <StatusBar barStyle="light-content" />
+        <StatusBar
+          barStyle={C.barStyle}
+          backgroundColor={C.background}
+        />
         <Text style={{ color: C.text }}>
           MarketingOS AI wird geladen...
         </Text>
@@ -225,41 +291,63 @@ function App() {
     <SafeAreaView
       style={{
         flex: 1,
-        backgroundColor: C.bg,
+        backgroundColor: C.background,
       }}
     >
       <StatusBar
-        barStyle="light-content"
-        backgroundColor={C.bg}
+        barStyle={C.barStyle}
+        backgroundColor={C.background}
       />
 
-      <View style={{ padding: 20, paddingBottom: 12 }}>
-        <Text
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+        }}
+      >
+        <Image
+          source={require('./assets/logo.png')}
           style={{
-            color: C.muted,
-            fontSize: 11,
-            fontWeight: '800',
-            letterSpacing: 2,
+            width: 48,
+            height: 48,
+            resizeMode: 'contain',
           }}
-        >
-          MARKETINGOS
-        </Text>
+        />
 
-        <Text
-          style={{
-            color: C.text,
-            fontSize: 24,
-            fontWeight: '900',
-          }}
-        >
-          AI <Text style={{ color: C.accent }}>Studio</Text>
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              color: C.textMuted,
+              fontSize: 11,
+              fontWeight: '800',
+              letterSpacing: 2,
+            }}
+          >
+            LINGUAFLOW AI
+          </Text>
+
+          <Text
+            style={{
+              color: C.text,
+              fontSize: 23,
+              fontWeight: '900',
+            }}
+          >
+            MarketingOS AI
+          </Text>
+        </View>
       </View>
 
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: 18,
-          paddingBottom: 25,
+          paddingTop: 8,
+          paddingBottom: 24,
         }}
       >
         {tab === 'home' && (
@@ -288,7 +376,7 @@ function App() {
 
               <Text
                 style={{
-                  color: C.muted,
+                  color: C.textMuted,
                   lineHeight: 22,
                   marginTop: 8,
                 }}
@@ -311,35 +399,39 @@ function App() {
                 gap: 10,
               }}
             >
-              <Card>
-                <Text style={{ color: C.muted }}>
-                  PROJEKTE
-                </Text>
-                <Text
-                  style={{
-                    color: C.text,
-                    fontSize: 27,
-                    fontWeight: '900',
-                  }}
-                >
-                  {data.projects.length}
-                </Text>
-              </Card>
+              <View style={{ flex: 1 }}>
+                <Card>
+                  <Text style={{ color: C.textMuted }}>
+                    PROJEKTE
+                  </Text>
+                  <Text
+                    style={{
+                      color: C.text,
+                      fontSize: 27,
+                      fontWeight: '900',
+                    }}
+                  >
+                    {data.projects.length}
+                  </Text>
+                </Card>
+              </View>
 
-              <Card>
-                <Text style={{ color: C.muted }}>
-                  MARKEN
-                </Text>
-                <Text
-                  style={{
-                    color: C.text,
-                    fontSize: 27,
-                    fontWeight: '900',
-                  }}
-                >
-                  {data.brands.length}
-                </Text>
-              </Card>
+              <View style={{ flex: 1 }}>
+                <Card>
+                  <Text style={{ color: C.textMuted }}>
+                    MARKEN
+                  </Text>
+                  <Text
+                    style={{
+                      color: C.text,
+                      fontSize: 27,
+                      fontWeight: '900',
+                    }}
+                  >
+                    {data.brands.length}
+                  </Text>
+                </Card>
+              </View>
             </View>
 
             <Text
@@ -354,34 +446,19 @@ function App() {
             </Text>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '700',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '700' }}>
                 01  Projekt- und Markenverwaltung
               </Text>
             </Card>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '700',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '700' }}>
                 02  Social-Media-Inhaltsplanung
               </Text>
             </Card>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '700',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '700' }}>
                 03  Video-Skripte und Szenen
               </Text>
 
@@ -394,25 +471,19 @@ function App() {
             </Card>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '700',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '700' }}>
                 04  Vorschau und Bearbeitung
               </Text>
             </Card>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '700',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '700' }}>
                 05  Videoexport
               </Text>
+            </Card>
+
+            <Card>
+              <ThemeSelector />
             </Card>
           </>
         )}
@@ -432,7 +503,7 @@ function App() {
 
             {data.projects.length === 0 ? (
               <Card>
-                <Text style={{ color: C.muted }}>
+                <Text style={{ color: C.textMuted }}>
                   Noch keine Projekte angelegt.
                 </Text>
 
@@ -458,7 +529,7 @@ function App() {
 
                   <Text
                     style={{
-                      color: C.muted,
+                      color: C.textMuted,
                       marginTop: 6,
                     }}
                   >
@@ -484,12 +555,7 @@ function App() {
             </Text>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '800',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '800' }}>
                 Neue Marke hinzufügen
               </Text>
 
@@ -521,7 +587,7 @@ function App() {
 
                 <Text
                   style={{
-                    color: C.muted,
+                    color: C.textMuted,
                     marginTop: 5,
                   }}
                 >
@@ -529,16 +595,6 @@ function App() {
                 </Text>
               </Card>
             ))}
-
-            <Text
-              style={{
-                color: C.muted,
-                fontSize: 12,
-              }}
-            >
-              Deine eigenen Logos und Markenfarben fügen
-              wir später ein.
-            </Text>
           </>
         )}
 
@@ -556,12 +612,7 @@ function App() {
             </Text>
 
             <Card>
-              <Text
-                style={{
-                  color: C.text,
-                  fontWeight: '800',
-                }}
-              >
+              <Text style={{ color: C.text, fontWeight: '800' }}>
                 Projektname
               </Text>
 
@@ -598,7 +649,7 @@ function App() {
             <Card>
               <Text
                 style={{
-                  color: C.orange,
+                  color: C.warnText,
                   fontWeight: '800',
                 }}
               >
@@ -607,7 +658,7 @@ function App() {
 
               <Text
                 style={{
-                  color: C.muted,
+                  color: C.textMuted,
                   lineHeight: 21,
                   marginTop: 7,
                 }}
@@ -624,10 +675,11 @@ function App() {
       <View
         style={{
           flexDirection: 'row',
-          backgroundColor: '#0E1629',
-          borderTopColor: C.line,
+          backgroundColor: C.card,
+          borderTopColor: C.cardBorder,
           borderTopWidth: 1,
-          paddingVertical: 8,
+          paddingTop: 9,
+          paddingBottom: 16,
           paddingHorizontal: 3,
         }}
       >
@@ -644,7 +696,7 @@ function App() {
             <Text
               style={{
                 fontSize: 19,
-                color: tab === item[0] ? C.accent : C.muted,
+                color: tab === item[0] ? C.accent : C.textMuted,
               }}
             >
               {item[2]}
@@ -653,7 +705,7 @@ function App() {
             <Text
               style={{
                 fontSize: 9,
-                color: tab === item[0] ? C.text : C.muted,
+                color: tab === item[0] ? C.text : C.textMuted,
                 marginTop: 3,
               }}
             >
@@ -666,4 +718,10 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <ThemeProvider>
+      <MarketingApp />
+    </ThemeProvider>
+  );
+}
