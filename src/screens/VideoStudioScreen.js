@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useColors } from '../theme/ThemeContext';
+import { generateText } from '../services/ai/aiClients';
 
 const STORAGE_KEY = '@marketingos_video_drafts';
 
@@ -49,10 +50,13 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   const [platform, setPlatform] = useState('TikTok');
   const [format, setFormat] = useState('9:16');
   const [script, setScript] = useState('');
+
   const [scenes, setScenes] = useState([
     { id: '1', title: 'Szene 1', description: '' },
   ]);
+
   const [saving, setSaving] = useState(false);
+  const [aiAction, setAiAction] = useState(null);
 
   const addScene = () => {
     const nextNumber = scenes.length + 1;
@@ -60,7 +64,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     setScenes(previous => [
       ...previous,
       {
-        id: Date.now().toString(),
+        id: `${Date.now()}-${previous.length}`,
         title: `Szene ${nextNumber}`,
         description: '',
       },
@@ -90,6 +94,180 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       previous.filter(scene => scene.id !== id)
     );
   };
+
+  /* =====================================================
+     KI: VIDEOSKRIPT ERSTELLEN
+  ===================================================== */
+
+  const generateScriptWithAI = async () => {
+    if (!title.trim()) {
+      Alert.alert(
+        'Projektname fehlt',
+        'Bitte gib zuerst einen Projektnamen ein.'
+      );
+      return;
+    }
+
+    if (aiAction) {
+      return;
+    }
+
+    try {
+      setAiAction('script');
+
+      const result = await generateText({
+        kind: 'script',
+        temperature: 0.7,
+        maxOutputTokens: 1400,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Du bist ein professioneller Social-Media-Videotexter. Schreibe natürliche, aufmerksamkeitsstarke und sofort verwendbare Videodrehbücher. Gib ausschließlich den gesprochenen Videotext aus. Keine Erklärungen und keine zusätzlichen Überschriften.',
+          },
+          {
+            role: 'user',
+            content:
+              `Erstelle ein Videodrehbuch für folgendes Projekt:\n\n` +
+              `Thema: ${title.trim()}\n` +
+              `Plattform: ${platform}\n` +
+              `Videoformat: ${format}\n\n` +
+              `Das Skript soll einen starken Einstieg, einen verständlichen Hauptteil und einen passenden Abschluss mit Handlungsaufforderung enthalten. ` +
+              `Passe Länge und Sprache an die Plattform an.`,
+          },
+        ],
+      });
+
+      setScript(result.text);
+
+      Alert.alert(
+        'Skript erstellt',
+        `Dein Skript wurde mit ${result.provider} erstellt.`
+      );
+    } catch (error) {
+      console.error('[VideoStudio] AI script error:', error);
+
+      Alert.alert(
+        'KI-Erstellung fehlgeschlagen',
+        error?.message ||
+          'Das Skript konnte nicht erstellt werden. Bitte überprüfe deine KI-Einstellungen und API-Schlüssel.'
+      );
+    } finally {
+      setAiAction(null);
+    }
+  };
+
+  /* =====================================================
+     KI: SZENEN ERSTELLEN
+  ===================================================== */
+
+  const generateScenesWithAI = async () => {
+    if (!title.trim()) {
+      Alert.alert(
+        'Projektname fehlt',
+        'Bitte gib zuerst einen Projektnamen ein.'
+      );
+      return;
+    }
+
+    if (aiAction) {
+      return;
+    }
+
+    try {
+      setAiAction('scenes');
+
+      const result = await generateText({
+        kind: 'ideas',
+        temperature: 0.6,
+        maxOutputTokens: 1800,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Du bist ein professioneller Video-Regisseur und Social-Media-Content-Planer. Erstelle eine sinnvolle Szenenplanung. Antworte ausschließlich mit gültigem JSON. Verwende dieses Format: {"scenes":[{"title":"Szenentitel","description":"Bildinhalt, Kameraperspektive und Handlung"}]}. Erstelle 3 bis 6 Szenen. Verwende keine Markdown-Codeblöcke.',
+          },
+          {
+            role: 'user',
+            content:
+              `Erstelle eine Szenenplanung für dieses Videoprojekt:\n\n` +
+              `Thema: ${title.trim()}\n` +
+              `Plattform: ${platform}\n` +
+              `Videoformat: ${format}\n` +
+              `Bisheriges Skript: ${script.trim() || 'Noch kein Skript vorhanden.'}\n\n` +
+              `Jede Szene soll konkret beschreiben, was der Zuschauer sieht und was passiert.`,
+          },
+        ],
+      });
+
+      const cleaned = result.text
+        .replace(/```json/gi, '')
+        .replace(/```/g, '')
+        .trim();
+
+      const firstBrace = cleaned.indexOf('{');
+      const lastBrace = cleaned.lastIndexOf('}');
+
+      if (firstBrace === -1 || lastBrace === -1) {
+        throw new Error(
+          'Die KI hat keine gültige Szenenstruktur zurückgegeben.'
+        );
+      }
+
+      const parsed = JSON.parse(
+        cleaned.slice(firstBrace, lastBrace + 1)
+      );
+
+      if (
+        !Array.isArray(parsed.scenes) ||
+        parsed.scenes.length === 0
+      ) {
+        throw new Error(
+          'Die KI hat keine Szenen erstellt.'
+        );
+      }
+
+      const generatedScenes = parsed.scenes
+        .filter(
+          scene =>
+            scene &&
+            typeof scene.title === 'string' &&
+            typeof scene.description === 'string'
+        )
+        .map((scene, index) => ({
+          id: `${Date.now()}-${index}`,
+          title: scene.title.trim() || `Szene ${index + 1}`,
+          description: scene.description.trim(),
+        }));
+
+      if (generatedScenes.length === 0) {
+        throw new Error(
+          'Die zurückgegebenen Szenen sind unvollständig.'
+        );
+      }
+
+      setScenes(generatedScenes);
+
+      Alert.alert(
+        'Szenen erstellt',
+        `${generatedScenes.length} Szenen wurden mit ${result.provider} erstellt.`
+      );
+    } catch (error) {
+      console.error('[VideoStudio] AI scenes error:', error);
+
+      Alert.alert(
+        'Szenenerstellung fehlgeschlagen',
+        error?.message ||
+          'Die Szenen konnten nicht erstellt werden. Bitte versuche es erneut.'
+      );
+    } finally {
+      setAiAction(null);
+    }
+  };
+  
+  /* =====================================================
+     ENTWURF SPEICHERN
+  ===================================================== */
 
   const saveDraft = async () => {
     if (!title.trim()) {
@@ -146,6 +324,10 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     }
   };
 
+  /* =====================================================
+     UI-BAUSTEINE
+  ===================================================== */
+
   const SectionTitle = ({ children }) => (
     <Text style={styles.sectionTitle}>{children}</Text>
   );
@@ -169,6 +351,38 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       </Text>
     </TouchableOpacity>
   );
+
+  /* =====================================================
+     KI-BUTTON
+  ===================================================== */
+
+  const AiButton = ({
+    label,
+    action,
+    onPress,
+  }) => {
+    const loading = aiAction === action;
+
+    return (
+      <TouchableOpacity
+        style={[
+          styles.aiButton,
+          loading && styles.disabledButton,
+        ]}
+        onPress={onPress}
+        disabled={Boolean(aiAction)}
+        activeOpacity={0.85}
+      >
+        <Text style={styles.aiButtonText}>
+          {loading ? 'KI arbeitet...' : label}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  /* =====================================================
+     HAUPTANSICHT
+  ===================================================== */
 
   return (
     <SafeAreaView
@@ -266,8 +480,13 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             <Text style={styles.characterCount}>
               {script.length} Zeichen
             </Text>
-          </View>
 
+            <AiButton
+              label="Skript mit KI erstellen"
+              action="script"
+              onPress={generateScriptWithAI}
+            />
+          </View>
           <View style={styles.sceneHeader}>
             <SectionTitle>5. Szenenplanung</SectionTitle>
 
@@ -280,6 +499,12 @@ export default function VideoStudioScreen({ onBack, onSave }) {
               </Text>
             </TouchableOpacity>
           </View>
+
+          <AiButton
+            label="Szenen mit KI erstellen"
+            action="scenes"
+            onPress={generateScenesWithAI}
+          />
 
           {scenes.map((scene, index) => (
             <View key={scene.id} style={styles.sceneCard}>
@@ -366,7 +591,6 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     </SafeAreaView>
   );
 }
-
 function createStyles(COLORS) {
   return StyleSheet.create({
     safeArea: {
@@ -506,6 +730,22 @@ function createStyles(COLORS) {
       textAlign: 'right',
       fontSize: 11,
       marginTop: 10,
+    },
+    aiButton: {
+      backgroundColor: COLORS.selectedBackground,
+      borderWidth: 1,
+      borderColor: COLORS.primary,
+      borderRadius: 11,
+      padding: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 12,
+      marginBottom: 18,
+    },
+    aiButtonText: {
+      color: COLORS.selectedText,
+      fontSize: 13,
+      fontWeight: '800',
     },
     sceneHeader: {
       flexDirection: 'row',
