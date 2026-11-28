@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  SafeAreaView,
   StatusBar,
   View,
   Text,
@@ -10,6 +9,11 @@ import {
   Alert,
   Image,
 } from 'react-native';
+
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VideoStudioScreen from './src/screens/VideoStudioScreen';
@@ -259,6 +263,7 @@ function MarketingApp() {
   if (!ready) {
     return (
       <SafeAreaView
+        edges={['top', 'bottom']}
         style={{
           flex: 1,
           backgroundColor: C.background,
@@ -270,6 +275,7 @@ function MarketingApp() {
           barStyle={C.barStyle}
           backgroundColor={C.background}
         />
+
         <Text style={{ color: C.text }}>
           MarketingOS AI wird geladen...
         </Text>
@@ -279,15 +285,24 @@ function MarketingApp() {
 
   if (tab === 'video') {
     return (
-      <VideoStudioScreen
-        onBack={() => setTab('home')}
-        onSave={() => {}}
-      />
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={{
+          flex: 1,
+          backgroundColor: C.background,
+        }}
+      >
+        <VideoStudioScreen
+          onBack={() => setTab('home')}
+          onSave={() => {}}
+        />
+      </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView
+      edges={['top', 'bottom']}
       style={{
         flex: 1,
         backgroundColor: C.background,
@@ -403,6 +418,7 @@ function MarketingApp() {
                   <Text style={{ color: C.textMuted }}>
                     PROJEKTE
                   </Text>
+
                   <Text
                     style={{
                       color: C.text,
@@ -420,6 +436,7 @@ function MarketingApp() {
                   <Text style={{ color: C.textMuted }}>
                     MARKEN
                   </Text>
+
                   <Text
                     style={{
                       color: C.text,
@@ -678,7 +695,7 @@ function MarketingApp() {
           borderTopColor: C.cardBorder,
           borderTopWidth: 1,
           paddingTop: 9,
-          paddingBottom: 16,
+          paddingBottom: 8,
           paddingHorizontal: 3,
         }}
       >
@@ -719,8 +736,10 @@ function MarketingApp() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <MarketingApp />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <MarketingApp />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
