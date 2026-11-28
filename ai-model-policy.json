@@ -1,20 +1,21 @@
 {
-  "version": 1,
-r  "updatedAt": "2026-11-28",
+  "version": 2,
+  "updatedAt": "2026-11-28",
   "gemini": [
     {
-      "id": "gemini-3.1-flash-lite",
+      "id": "gemini-3.5-flash-lite",
       "freeTier": true,
       "minimumRpm": 10,
       "textGeneration": true,
       "enabled": true
     },
     {
-      "id": "gemini-2.5-flash-lite",
+      "id": "gemini-3.1-flash-lite",
       "freeTier": true,
       "minimumRpm": 10,
       "textGeneration": true,
       "enabled": true
     }
-  ]
+  ],
+  "groq": []
 }
