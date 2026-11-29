@@ -70,7 +70,9 @@ export async function createVideoFromImages(
   }
 
   if (imageUris.length > 8) {
-    throw new Error('Es können maximal acht Screenshots verarbeitet werden.');
+    throw new Error(
+      'Es können maximal acht Screenshots verarbeitet werden.'
+    );
   }
 
   if (imageUris.some(uri => !uri || !uri.trim())) {
@@ -111,6 +113,35 @@ export async function createVideoFromImages(
     return outputPath;
   } catch (error) {
     console.error('[VideoRenderer]', error);
+    throw error;
+  }
+}
+
+export async function saveVideoToDownloads(
+  videoPath: string
+): Promise<string> {
+  if (Platform.OS !== 'android') {
+    throw new Error(
+      'Der Downloads-Export ist derzeit nur für Android verfügbar.'
+    );
+  }
+
+  if (!videoPath || !videoPath.trim()) {
+    throw new Error('Es wurde keine Videodatei zum Speichern angegeben.');
+  }
+
+  try {
+    const savedUri = await VideoRenderer.saveVideoToDownloads(
+      videoPath
+    );
+
+    if (!savedUri) {
+      throw new Error('Android hat keinen Speicherort zurückgegeben.');
+    }
+
+    return savedUri;
+  } catch (error) {
+    console.error('[VideoRenderer Downloads]', error);
     throw error;
   }
 }
