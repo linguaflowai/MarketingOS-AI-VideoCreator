@@ -155,7 +155,6 @@ class VideoRendererModule : Module() {
             exportComposition(context, composition)
         }
 
-        // Fertiges MP4 dauerhaft in Android-Downloads speichern.
         AsyncFunction("saveVideoToDownloads") Coroutine {
             videoPath: String ->
 
@@ -303,8 +302,10 @@ class VideoRendererModule : Module() {
                 )
             }
 
+            // Downloads-Collection statt Video-Collection:
+            // Dadurch ist der Ordner Downloads zulässig.
             val collection =
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
             val destinationUri = resolver.insert(
                 collection,
