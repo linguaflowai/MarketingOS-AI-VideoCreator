@@ -13,7 +13,10 @@ import {
 } from 'react-native';
 
 import * as FileSystem from 'expo-file-system/legacy';
-import { createVideoFromImage } from '../services/video/videoRenderer';
+import {
+  createVideoFromImage,
+  createVideoFromImages,
+} from '../services/video/videoRenderer';
 
 const SAF = FileSystem.StorageAccessFramework;
 
@@ -23,6 +26,27 @@ const IMAGE_EXTENSIONS = [
   '.png',
   '.webp',
   '.heic',
+];
+
+const VIDEO_FORMATS = [
+  {
+    id: 'portrait',
+    title: '9:16 Hochformat',
+    description: 'TikTok, Instagram Reels und YouTube Shorts',
+    resolution: '1080 × 1920',
+  },
+  {
+    id: 'landscape',
+    title: '16:9 Querformat',
+    description: 'YouTube Standardvideos',
+    resolution: '1920 × 1080',
+  },
+  {
+    id: 'feed',
+    title: '4:5 Feed',
+    description: 'Instagram Feed',
+    resolution: '1080 × 1350',
+  },
 ];
 
 function getName(uri) {
@@ -38,12 +62,16 @@ export default function VideoRendererTestScreen({ onBack }) {
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
   const [selectedImages, setSelectedImages] = useState([]);
-  const [duration, setDuration] = useState('5');
+  const [duration, setDuration] = useState('4');
+  const [format, setFormat] = useState('portrait');
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [outputPath, setOutputPath] = useState('');
 
   const currentFolder = folderStack[folderStack.length - 1];
+
+  const totalDuration =
+    selectedImages.length * (Number(duration) || 0);
 
   async function readFolderEntries(uri) {
     const fileUris = await SAF.readDirectoryAsync(uri);
@@ -191,10 +219,14 @@ export default function VideoRendererTestScreen({ onBack }) {
     setOutputPath('');
 
     setSelectedImages(previous => {
-      const exists = previous.some(item => item.uri === entry.uri);
+      const exists = previous.some(
+        item => item.uri === entry.uri
+      );
 
       if (exists) {
-        return previous.filter(item => item.uri !== entry.uri);
+        return previous.filter(
+          item => item.uri !== entry.uri
+        );
       }
 
       if (previous.length >= 8) {
@@ -209,9 +241,82 @@ export default function VideoRendererTestScreen({ onBack }) {
     });
   }
 
-  async function createTestVideo() {
+  function selectFormat(formatId) {
+    setFormat(formatId);
+    setOutputPath('');
+  }
+
+  async function createMultiImageVideo() {
     if (selectedImages.length === 0) {
-      Alert.alert('Hinweis', 'Bitte wähle zuerst ein Bild aus.');
+      Alert.alert(
+        'Keine Screenshots',
+        'Bitte wähle zuerst deine Screenshots aus.'
+      );
+      return;
+    }
+
+    const seconds = Number(duration);
+
+    if (
+      !Number.isInteger(seconds) ||
+      seconds < 2 ||
+      seconds > 15
+    ) {
+      Alert.alert(
+        'Ungültige Dauer',
+        'Bitte gib eine Dauer zwischen 2 und 15 Sekunden pro Screenshot ein.'
+      );
+      return;
+    }
+
+    const selectedFormat = VIDEO_FORMATS.find(
+      item => item.id === format
+    );
+
+    if (!selectedFormat) {
+      Alert.alert(
+        'Ungültiges Format',
+        'Bitte wähle ein gültiges Videoformat.'
+      );
+      return;
+    }
+
+    setCreating(true);
+    setOutputPath('');
+
+    try {
+      const imageUris = selectedImages.map(
+        item => item.uri
+      );
+
+      const result = await createVideoFromImages(
+        imageUris,
+        seconds,
+        format
+      );
+
+      setOutputPath(result);
+
+      Alert.alert(
+        'Mehrbild-Video erstellt',
+        `Dein Video mit ${selectedImages.length} Screenshots wurde erstellt.\n\nFormat: ${selectedFormat.title}\nAuflösung: ${selectedFormat.resolution}\nDauer: ${totalDuration} Sekunden`
+      );
+    } catch (error) {
+      Alert.alert(
+        'Videoerstellung fehlgeschlagen',
+        error?.message || 'Unbekannter Fehler'
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function createSingleImageTest() {
+    if (selectedImages.length === 0) {
+      Alert.alert(
+        'Hinweis',
+        'Bitte wähle zuerst ein Bild aus.'
+      );
       return;
     }
 
@@ -303,7 +408,8 @@ export default function VideoRendererTestScreen({ onBack }) {
         </Text>
       </Pressable>
     );
-}
+  }
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -323,7 +429,7 @@ export default function VideoRendererTestScreen({ onBack }) {
           </Text>
 
           <Text style={styles.subtitle}>
-            Screenshots direkt aus deinen Android-Ordnern auswählen
+            Erstelle animierte Videos aus deinen App-Screenshots.
           </Text>
         </View>
 
@@ -405,45 +511,121 @@ export default function VideoRendererTestScreen({ onBack }) {
         {selectedImages.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              3. MP4-Einzelbild-Test
+              3. Videoformat auswählen
             </Text>
 
             <Text style={styles.description}>
-              Für den ersten technischen Test wird das zuerst
-              ausgewählte Bild als Videoclip verwendet.
-              Die weiteren Bilder bleiben für den späteren
-              Mehrbild-Export ausgewählt.
+              Wähle das Zielformat für dein Video.
+              Die Screenshots werden passend skaliert,
+              ohne Inhalte abzuschneiden.
+            </Text>
+
+            {VIDEO_FORMATS.map(item => {
+              const selected = format === item.id;
+
+              return (
+                <Pressable
+                  key={item.id}
+                  style={[
+                    styles.formatOption,
+                    selected && styles.selectedFormat,
+                  ]}
+                  onPress={() => selectFormat(item.id)}
+                  disabled={creating}
+                >
+                  <View style={styles.formatRadio}>
+                    {selected && (
+                      <View style={styles.formatRadioInner} />
+                    )}
+                  </View>
+
+                  <View style={styles.formatText}>
+                    <Text style={styles.formatTitle}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.formatDescription}>
+                      {item.description}
+                    </Text>
+                    <Text style={styles.formatResolution}>
+                      {item.resolution}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {selectedImages.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              4. Animiertes Mehrbild-Video
+            </Text>
+
+            <Text style={styles.description}>
+              Jeder Screenshot erhält eine langsame Zoom- und
+              Kamerabewegung. Deine Originalbilder werden dabei
+              nicht verändert.
             </Text>
 
             <Text style={styles.inputLabel}>
-              Videodauer in Sekunden
+              Sekunden pro Screenshot
             </Text>
 
             <TextInput
               style={styles.input}
               value={duration}
-              onChangeText={setDuration}
+              onChangeText={value => {
+                setDuration(value);
+                setOutputPath('');
+              }}
               keyboardType="number-pad"
               maxLength={2}
-              placeholder="5"
+              placeholder="4"
               placeholderTextColor="#8B95A7"
+              editable={!creating}
             />
+
+            <View style={styles.durationBox}>
+              <Text style={styles.durationLabel}>
+                Voraussichtliche Videodauer
+              </Text>
+              <Text style={styles.durationValue}>
+                {totalDuration} Sekunden
+              </Text>
+              <Text style={styles.durationNote}>
+                {selectedImages.length} Screenshots × {Number(duration) || 0} Sekunden
+              </Text>
+            </View>
 
             <Pressable
               style={[
                 styles.primaryButton,
                 creating && styles.disabledButton,
               ]}
-              onPress={createTestVideo}
+              onPress={createMultiImageVideo}
               disabled={creating}
             >
               {creating ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.primaryButtonText}>
-                  MP4-Test erstellen
+                  Animiertes Mehrbild-Video erstellen
                 </Text>
               )}
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.secondaryButton,
+                creating && styles.disabledButton,
+              ]}
+              onPress={createSingleImageTest}
+              disabled={creating}
+            >
+              <Text style={styles.secondaryButtonText}>
+                Nur erstes Bild als Testvideo
+              </Text>
             </Pressable>
 
             {outputPath !== '' && (
@@ -455,9 +637,9 @@ export default function VideoRendererTestScreen({ onBack }) {
                   {outputPath}
                 </Text>
                 <Text style={styles.resultNote}>
-                  Die Datei liegt zunächst im internen
-                  App-Cache. Der Export in deine Downloads
-                  folgt in einem späteren Schritt.
+                  Die Datei liegt zunächst im internen App-Cache.
+                  Der Export in deine Downloads folgt in einem
+                  späteren Schritt.
                 </Text>
               </View>
             )}
@@ -549,6 +731,24 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  secondaryButton: {
+    minHeight: 45,
+    backgroundColor: '#17243A',
+    borderColor: '#344967',
+    borderWidth: 1,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  secondaryButtonText: {
+    color: '#A9CFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   disabledButton: {
     opacity: 0.6,
@@ -642,7 +842,57 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 12,
   },
-    inputLabel: {
+  formatOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#17243A',
+    borderColor: '#263750',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 9,
+  },
+  selectedFormat: {
+    borderColor: '#3995FF',
+    backgroundColor: '#193456',
+  },
+  formatRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#8FA4C1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  formatRadioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#65A8FF',
+  },
+  formatText: {
+    flex: 1,
+  },
+  formatTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  formatDescription: {
+    color: '#A3AEC1',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  formatResolution: {
+    color: '#65A8FF',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  inputLabel: {
     color: '#D6E0EF',
     fontSize: 13,
     marginBottom: 7,
@@ -657,6 +907,28 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 16,
     marginBottom: 8,
+  },
+  durationBox: {
+    backgroundColor: '#17243A',
+    borderRadius: 11,
+    padding: 13,
+    marginTop: 7,
+    marginBottom: 8,
+  },
+  durationLabel: {
+    color: '#A3AEC1',
+    fontSize: 12,
+  },
+  durationValue: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  durationNote: {
+    color: '#8FA4C1',
+    fontSize: 11,
+    marginTop: 3,
   },
   resultBox: {
     backgroundColor: '#153629',
