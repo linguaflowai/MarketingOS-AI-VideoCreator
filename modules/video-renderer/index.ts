@@ -1,7 +1,12 @@
 import { requireNativeModule } from 'expo-modules-core';
 
-type VideoRendererModuleType = {
+export type VideoRendererModuleType = {
   getStatus(): string;
+
+  createVideoFromImage(
+    imageUri: string,
+    durationSeconds: number
+  ): Promise<string>;
 };
 
 const VideoRenderer =
