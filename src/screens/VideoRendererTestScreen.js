@@ -45,6 +45,54 @@ export default function VideoRendererTestScreen({ onBack }) {
 
   const currentFolder = folderStack[folderStack.length - 1];
 
+  async function readFolderEntries(uri) {
+    const fileUris = await SAF.readDirectoryAsync(uri);
+
+    const results = await Promise.all(
+      fileUris.map(async (fileUri) => {
+        try {
+          const info = await FileSystem.getInfoAsync(fileUri);
+          const fileName = getName(fileUri);
+
+          if (info.isDirectory) {
+            return {
+              uri: fileUri,
+              name: fileName,
+              isDirectory: true,
+            };
+          }
+
+          const lowerName = fileName.toLowerCase();
+          const isImage = IMAGE_EXTENSIONS.some(
+            extension => lowerName.endsWith(extension)
+          );
+
+          if (isImage) {
+            return {
+              uri: fileUri,
+              name: fileName,
+              isDirectory: false,
+            };
+          }
+
+          return null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    return results
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (a.isDirectory !== b.isDirectory) {
+          return a.isDirectory ? -1 : 1;
+        }
+
+        return a.name.localeCompare(b.name);
+      });
+  }
+
   async function loadFolder(uri, name) {
     setLoading(true);
     setEntries([]);
@@ -52,54 +100,9 @@ export default function VideoRendererTestScreen({ onBack }) {
     setOutputPath('');
 
     try {
-      const fileUris = await SAF.readDirectoryAsync(uri);
-
-      const results = await Promise.all(
-        fileUris.map(async (fileUri) => {
-          try {
-            const info = await FileSystem.getInfoAsync(fileUri);
-            const fileName = getName(fileUri);
-
-            if (info.isDirectory) {
-              return {
-                uri: fileUri,
-                name: fileName,
-                isDirectory: true,
-              };
-            }
-
-            const lowerName = fileName.toLowerCase();
-            const isImage = IMAGE_EXTENSIONS.some(
-              extension => lowerName.endsWith(extension)
-            );
-
-            if (isImage) {
-              return {
-                uri: fileUri,
-                name: fileName,
-                isDirectory: false,
-              };
-            }
-
-            return null;
-          } catch {
-            return null;
-          }
-        })
-      );
-
-      const validEntries = results
-        .filter(Boolean)
-        .sort((a, b) => {
-          if (a.isDirectory !== b.isDirectory) {
-            return a.isDirectory ? -1 : 1;
-          }
-
-          return a.name.localeCompare(b.name);
-        });
+      const validEntries = await readFolderEntries(uri);
 
       setEntries(validEntries);
-
       setFolderStack(previous => [
         ...previous,
         { uri, name },
@@ -155,7 +158,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     await loadFolder(entry.uri, entry.name);
   }
 
-  function goBackFolder() {
+  async function goBackFolder() {
     if (folderStack.length <= 1) return;
 
     const newStack = folderStack.slice(0, -1);
@@ -163,63 +166,22 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     setFolderStack(newStack);
     setSelectedImages([]);
-    setOutputPath([]);
-    loadExistingFolder(previousFolder.uri);
-  }
+    setOutputPath('');
 
-  async function loadExistingFolder(uri) {
     setLoading(true);
     setEntries([]);
 
     try {
-      const fileUris = await SAF.readDirectoryAsync(uri);
-
-      const results = await Promise.all(
-        fileUris.map(async (fileUri) => {
-          try {
-            const info = await FileSystem.getInfoAsync(fileUri);
-            const fileName = getName(fileUri);
-
-            if (info.isDirectory) {
-              return {
-                uri: fileUri,
-                name: fileName,
-                isDirectory: true,
-              };
-            }
-
-            const lowerName = fileName.toLowerCase();
-
-            if (
-              IMAGE_EXTENSIONS.some(extension =>
-                lowerName.endsWith(extension)
-              )
-            ) {
-              return {
-                uri: fileUri,
-                name: fileName,
-                isDirectory: false,
-              };
-            }
-
-            return null;
-          } catch {
-            return null;
-          }
-        })
+      const validEntries = await readFolderEntries(
+        previousFolder.uri
       );
 
-      setEntries(
-        results.filter(Boolean).sort((a, b) => {
-          if (a.isDirectory !== b.isDirectory) {
-            return a.isDirectory ? -1 : 1;
-          }
-
-          return a.name.localeCompare(b.name);
-        })
-      );
+      setEntries(validEntries);
     } catch (error) {
-      Alert.alert('Fehler', error?.message || 'Ordner nicht lesbar.');
+      Alert.alert(
+        'Fehler',
+        error?.message || 'Ordner nicht lesbar.'
+      );
     } finally {
       setLoading(false);
     }
@@ -341,8 +303,7 @@ export default function VideoRendererTestScreen({ onBack }) {
         </Text>
       </Pressable>
     );
-  }
-
+}
   return (
     <View style={styles.container}>
       <ScrollView
@@ -681,7 +642,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 12,
   },
-  inputLabel: {
+    inputLabel: {
     color: '#D6E0EF',
     fontSize: 13,
     marginBottom: 7,
