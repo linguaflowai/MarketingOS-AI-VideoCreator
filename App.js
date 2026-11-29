@@ -19,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import VideoStudioScreen from './src/screens/VideoStudioScreen';
 import AISettingsScreen from './src/screens/AISettingsScreen';
+import VideoRendererTestScreen from './src/screens/VideoRendererTestScreen';
 
 import {
   ThemeProvider,
@@ -170,7 +171,6 @@ function ThemeSelector() {
     </View>
   );
 }
-
 function MarketingApp() {
   const C = useColors();
 
@@ -297,6 +297,21 @@ function MarketingApp() {
         <VideoStudioScreen
           onBack={() => setTab('home')}
           onSave={() => {}}
+        />
+      </>
+    );
+  }
+
+  if (tab === 'renderer-test') {
+    return (
+      <>
+        <StatusBar
+          barStyle={C.barStyle}
+          backgroundColor={C.background}
+        />
+
+        <VideoRendererTestScreen
+          onBack={() => setTab('video')}
         />
       </>
     );
@@ -501,6 +516,14 @@ function MarketingApp() {
                   onPress={() => setTab('video')}
                 />
               </View>
+
+              <View style={{ marginTop: 10 }}>
+                <Btn
+                  title="Video-Renderer testen"
+                  secondary
+                  onPress={() => setTab('renderer-test')}
+                />
+              </View>
             </Card>
 
             <Card>
@@ -520,7 +543,6 @@ function MarketingApp() {
             </Card>
           </>
         )}
-
         {tab === 'projects' && (
           <>
             <Text
