@@ -13,11 +13,12 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import * as FileSystem from 'expo-file-system/legacy';
+
 import {
   createVideoFromImage,
   createVideoFromImages,
+  saveVideoToDownloads,
 } from '../services/video/videoRenderer';
 
 const SAF = FileSystem.StorageAccessFramework;
@@ -68,7 +69,9 @@ export default function VideoRendererTestScreen({ onBack }) {
   const [format, setFormat] = useState('portrait');
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [outputPath, setOutputPath] = useState('');
+  const [savedPath, setSavedPath] = useState('');
 
   const currentFolder = folderStack[folderStack.length - 1];
 
@@ -128,6 +131,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     setEntries([]);
     setSelectedImages([]);
     setOutputPath('');
+    setSavedPath('');
 
     try {
       const validEntries = await readFolderEntries(uri);
@@ -197,6 +201,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     setFolderStack(newStack);
     setSelectedImages([]);
     setOutputPath('');
+    setSavedPath('');
 
     setLoading(true);
     setEntries([]);
@@ -219,6 +224,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
   function toggleImage(entry) {
     setOutputPath('');
+    setSavedPath('');
 
     setSelectedImages(previous => {
       const exists = previous.some(
@@ -246,6 +252,7 @@ export default function VideoRendererTestScreen({ onBack }) {
   function selectFormat(formatId) {
     setFormat(formatId);
     setOutputPath('');
+    setSavedPath('');
   }
 
   async function createMultiImageVideo() {
@@ -285,6 +292,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     setCreating(true);
     setOutputPath('');
+    setSavedPath('');
 
     try {
       const imageUris = selectedImages.map(
@@ -338,6 +346,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     setCreating(true);
     setOutputPath('');
+    setSavedPath('');
 
     try {
       const result = await createVideoFromImage(
@@ -358,6 +367,36 @@ export default function VideoRendererTestScreen({ onBack }) {
       );
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function exportVideoToDownloads() {
+    if (!outputPath) {
+      Alert.alert(
+        'Keine Videodatei',
+        'Bitte erstelle zuerst ein Video.'
+      );
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const result = await saveVideoToDownloads(outputPath);
+
+      setSavedPath(result);
+
+      Alert.alert(
+        'Video gespeichert',
+        'Dein MP4 wurde dauerhaft im Ordner Downloads/MarketingOS AI gespeichert.'
+      );
+    } catch (error) {
+      Alert.alert(
+        'Export fehlgeschlagen',
+        error?.message || 'Die MP4-Datei konnte nicht gespeichert werden.'
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -451,7 +490,7 @@ export default function VideoRendererTestScreen({ onBack }) {
           <Pressable
             style={styles.primaryButton}
             onPress={chooseRootFolder}
-            disabled={loading || creating}
+            disabled={loading || creating || saving}
           >
             <Text style={styles.primaryButtonText}>
               Android-Dateimanager öffnen
@@ -488,7 +527,8 @@ export default function VideoRendererTestScreen({ onBack }) {
 
             <Text style={styles.description}>
               Öffne deinen Sprachordner und markiere bis zu
-              acht Screenshots.
+              acht Screenshots. Die Reihenfolge deiner Auswahl
+              bestimmt die Reihenfolge im Video.
             </Text>
 
             {loading ? (
@@ -535,7 +575,7 @@ export default function VideoRendererTestScreen({ onBack }) {
                     selected && styles.selectedFormat,
                   ]}
                   onPress={() => selectFormat(item.id)}
-                  disabled={creating}
+                  disabled={creating || saving}
                 >
                   <View style={styles.formatRadio}>
                     {selected && (
@@ -582,12 +622,13 @@ export default function VideoRendererTestScreen({ onBack }) {
               onChangeText={value => {
                 setDuration(value);
                 setOutputPath('');
+                setSavedPath('');
               }}
               keyboardType="number-pad"
               maxLength={2}
               placeholder="4"
               placeholderTextColor="#8B95A7"
-              editable={!creating}
+              editable={!creating && !saving}
             />
 
             <View style={styles.durationBox}>
@@ -605,10 +646,10 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Pressable
               style={[
                 styles.primaryButton,
-                creating && styles.disabledButton,
+                (creating || saving) && styles.disabledButton,
               ]}
               onPress={createMultiImageVideo}
-              disabled={creating}
+              disabled={creating || saving}
             >
               {creating ? (
                 <ActivityIndicator color="#FFFFFF" />
@@ -622,10 +663,10 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Pressable
               style={[
                 styles.secondaryButton,
-                creating && styles.disabledButton,
+                (creating || saving) && styles.disabledButton,
               ]}
               onPress={createSingleImageTest}
-              disabled={creating}
+              disabled={creating || saving}
             >
               <Text style={styles.secondaryButtonText}>
                 Nur erstes Bild als Testvideo
@@ -637,14 +678,50 @@ export default function VideoRendererTestScreen({ onBack }) {
                 <Text style={styles.resultTitle}>
                   MP4 erfolgreich erstellt
                 </Text>
+
                 <Text style={styles.resultPath}>
                   {outputPath}
                 </Text>
-                <Text style={styles.resultNote}>
-                  Die Datei liegt zunächst im internen App-Cache.
-                  Der Export in deine Downloads folgt in einem
-                  späteren Schritt.
-                </Text>
+
+                <Pressable
+                  style={[
+                    styles.exportButton,
+                    saving && styles.disabledButton,
+                  ]}
+                  onPress={exportVideoToDownloads}
+                  disabled={saving || creating || savedPath !== ''}
+                >
+                  {saving ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.exportButtonText}>
+                      {savedPath !== ''
+                        ? 'In Downloads gespeichert'
+                        : 'MP4 in Downloads speichern'}
+                    </Text>
+                  )}
+                </Pressable>
+
+                {savedPath !== '' && (
+                  <View style={styles.savedBox}>
+                    <Text style={styles.savedTitle}>
+                      Dauerhaft gespeichert
+                    </Text>
+                    <Text style={styles.savedPath}>
+                      Downloads/MarketingOS AI
+                    </Text>
+                    <Text style={styles.savedUri}>
+                      {savedPath}
+                    </Text>
+                  </View>
+                )}
+
+                {savedPath === '' && (
+                  <Text style={styles.resultNote}>
+                    Speichere das fertige Video jetzt dauerhaft
+                    in deinen Android-Downloads-Ordner.
+                  </Text>
+                )}
               </View>
             )}
           </View>
@@ -952,11 +1029,50 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 17,
   },
+  exportButton: {
+    minHeight: 48,
+    backgroundColor: '#238653',
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    marginTop: 14,
+  },
+  exportButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  savedBox: {
+    backgroundColor: '#173B2D',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 12,
+  },
+  savedTitle: {
+    color: '#9CE7BD',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  savedPath: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 5,
+  },
+  savedUri: {
+    color: '#B8D7C6',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 5,
+  },
   resultNote: {
     color: '#B8D7C6',
     fontSize: 12,
     lineHeight: 18,
-    marginTop: 9,
+    marginTop: 10,
   },
   footer: {
     color: '#7889A3',
