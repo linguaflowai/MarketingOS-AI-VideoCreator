@@ -1,5 +1,4 @@
-
-import { requireNativeModule } from 'expo';
+import { requireNativeModule } from 'expo-modules-core';
 
 type VideoRendererModuleType = {
   getStatus(): string;
