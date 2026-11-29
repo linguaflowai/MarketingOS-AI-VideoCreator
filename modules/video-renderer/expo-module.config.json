@@ -1,0 +1,9 @@
+
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "com.linguaflowai.marketingosai.videorenderer.VideoRendererModule"
+    ]
+  }
+}
