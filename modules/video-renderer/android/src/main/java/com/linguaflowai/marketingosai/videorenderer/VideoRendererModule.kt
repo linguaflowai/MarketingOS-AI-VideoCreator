@@ -1,7 +1,11 @@
 package com.linguaflowai.marketingosai.videorenderer
 
+import android.content.ContentValues
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
@@ -17,6 +21,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
 import java.io.File
+import java.io.FileInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -149,6 +154,22 @@ class VideoRendererModule : Module() {
 
             exportComposition(context, composition)
         }
+
+        // Fertiges MP4 dauerhaft in Android-Downloads speichern.
+        AsyncFunction("saveVideoToDownloads") Coroutine {
+            videoPath: String ->
+
+            require(videoPath.isNotBlank()) {
+                "Der Pfad zur Videodatei fehlt."
+            }
+
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Android-Kontext ist nicht verfügbar."
+                )
+
+            saveVideoToDownloads(context, videoPath)
+        }
     }
         private fun createCameraMovement(
         durationSeconds: Int,
@@ -234,6 +255,98 @@ class VideoRendererModule : Module() {
                 }
             } catch (error: Exception) {
                 outputFile.delete()
+                throw error
+            }
+        }
+    }
+
+    private suspend fun saveVideoToDownloads(
+        context: android.content.Context,
+        videoPath: String
+    ): String {
+
+        return withContext(Dispatchers.IO) {
+
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                throw IllegalStateException(
+                    "Der automatische Downloads-Export benötigt Android 10 oder neuer."
+                )
+            }
+
+            val sourceFile = File(videoPath)
+
+            require(sourceFile.exists() && sourceFile.isFile) {
+                "Die erzeugte MP4-Datei wurde im App-Cache nicht gefunden."
+            }
+
+            val resolver = context.contentResolver
+
+            val fileName =
+                "MarketingOS_${System.currentTimeMillis()}.mp4"
+
+            val values = ContentValues().apply {
+                put(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    fileName
+                )
+                put(
+                    MediaStore.MediaColumns.MIME_TYPE,
+                    "video/mp4"
+                )
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_DOWNLOADS}/MarketingOS AI"
+                )
+                put(
+                    MediaStore.MediaColumns.IS_PENDING,
+                    1
+                )
+            }
+
+            val collection =
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+
+            val destinationUri = resolver.insert(
+                collection,
+                values
+            ) ?: throw IllegalStateException(
+                "Android konnte die MP4-Datei nicht in Downloads anlegen."
+            )
+
+            try {
+                FileInputStream(sourceFile).use { input ->
+                    resolver.openOutputStream(
+                        destinationUri,
+                        "w"
+                    )?.use { output ->
+                        input.copyTo(output)
+                    } ?: throw IllegalStateException(
+                        "Die Zieldatei konnte nicht geöffnet werden."
+                    )
+                }
+
+                val completedValues = ContentValues().apply {
+                    put(
+                        MediaStore.MediaColumns.IS_PENDING,
+                        0
+                    )
+                }
+
+                resolver.update(
+                    destinationUri,
+                    completedValues,
+                    null,
+                    null
+                )
+
+                destinationUri.toString()
+
+            } catch (error: Exception) {
+                resolver.delete(
+                    destinationUri,
+                    null,
+                    null
+                )
                 throw error
             }
         }
