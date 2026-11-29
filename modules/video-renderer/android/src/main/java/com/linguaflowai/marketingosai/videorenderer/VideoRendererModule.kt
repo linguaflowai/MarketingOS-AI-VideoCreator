@@ -4,12 +4,12 @@ import android.graphics.Matrix
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Effects
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -17,11 +17,11 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
 import java.io.File
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 @OptIn(UnstableApi::class)
 class VideoRendererModule : Module() {
@@ -33,7 +33,6 @@ class VideoRendererModule : Module() {
             "VideoRenderer with Media3 is ready"
         }
 
-        // Bestehende Einzelbild-Funktion bleibt erhalten.
         AsyncFunction("createVideoFromImage") Coroutine {
             imageUri: String,
             durationSeconds: Int ->
@@ -72,7 +71,6 @@ class VideoRendererModule : Module() {
             exportComposition(context, composition)
         }
 
-        // Neue Funktion: mehrere Bilder mit animierter Kamerabewegung.
         AsyncFunction("createVideoFromImages") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
@@ -152,11 +150,7 @@ class VideoRendererModule : Module() {
             exportComposition(context, composition)
         }
     }
-        /**
-     * Erzeugt eine langsame, gleichmäßige Kamerabewegung.
-     * Die Originalbilddatei wird dabei nicht verändert.
-     */
-    private fun createCameraMovement(
+        private fun createCameraMovement(
         durationSeconds: Int,
         direction: Float
     ): MatrixTransformation {
@@ -169,10 +163,8 @@ class VideoRendererModule : Module() {
                 presentationTimeUs.toFloat() / durationUs.toFloat()
             ).coerceIn(0f, 1f)
 
-            // Dezenter Zoom von 1,00 auf 1,08.
             val scale = 1f + (0.08f * progress)
 
-            // Abwechselnde horizontale Kamerabewegung.
             val horizontalMovement =
                 direction * 0.025f * progress
 
@@ -183,9 +175,6 @@ class VideoRendererModule : Module() {
         }
     }
 
-    /**
-     * Exportiert eine vollständige Media3-Composition als MP4.
-     */
     private suspend fun exportComposition(
         context: android.content.Context,
         composition: Composition
