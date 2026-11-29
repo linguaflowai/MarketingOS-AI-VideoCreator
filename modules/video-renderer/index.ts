@@ -18,6 +18,10 @@ export type VideoRendererModuleType = {
     secondsPerImage: number,
     format: VideoFormat
   ): Promise<string>;
+
+  saveVideoToDownloads(
+    videoPath: string
+  ): Promise<string>;
 };
 
 const VideoRenderer =
