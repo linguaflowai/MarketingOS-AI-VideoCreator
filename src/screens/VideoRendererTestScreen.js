@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   createVideoFromImage,
@@ -408,10 +410,12 @@ export default function VideoRendererTestScreen({ onBack }) {
         </Text>
       </Pressable>
     );
-  }
-
+}
   return (
-    <View style={styles.container}>
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'bottom']}
+    >
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -651,10 +655,9 @@ export default function VideoRendererTestScreen({ onBack }) {
           ausdrücklich freigegeben hast.
         </Text>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
