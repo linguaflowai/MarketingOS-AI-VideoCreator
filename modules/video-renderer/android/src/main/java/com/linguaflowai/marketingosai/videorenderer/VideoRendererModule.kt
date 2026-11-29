@@ -2,20 +2,21 @@ package com.linguaflowai.marketingosai.videorenderer
 
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
-import androidx.media3.common.util.UnstableApi
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.functions.Coroutine
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
 @OptIn(UnstableApi::class)
 class VideoRendererModule : Module() {
@@ -27,9 +28,9 @@ class VideoRendererModule : Module() {
             "VideoRenderer with Media3 is ready"
         }
 
-        AsyncFunction("createVideoFromImage") {
-                imageUri: String,
-                durationSeconds: Int ->
+        AsyncFunction("createVideoFromImage") Coroutine {
+            imageUri: String,
+            durationSeconds: Int ->
 
             require(imageUri.isNotBlank()) {
                 "Die Bildadresse fehlt."
@@ -59,55 +60,54 @@ class VideoRendererModule : Module() {
                     .setFrameRate(30)
                     .build()
 
-                suspendCancellableCoroutine<String> { continuation ->
+                try {
+                    suspendCancellableCoroutine<String> { continuation ->
 
-                    val transformer = Transformer.Builder(context)
-                        .addListener(
-                            object : Transformer.Listener {
+                        val transformer = Transformer.Builder(context)
+                            .addListener(
+                                object : Transformer.Listener {
 
-                                override fun onCompleted(
-                                    composition: Composition,
-                                    exportResult: ExportResult
-                                ) {
-                                    if (continuation.isActive) {
-                                        continuation.resume(
-                                            outputFile.absolutePath
-                                        )
+                                    override fun onCompleted(
+                                        composition: Composition,
+                                        exportResult: ExportResult
+                                    ) {
+                                        if (continuation.isActive) {
+                                            continuation.resume(
+                                                outputFile.absolutePath
+                                            )
+                                        }
+                                    }
+
+                                    override fun onError(
+                                        composition: Composition,
+                                        exportResult: ExportResult,
+                                        exportException: ExportException
+                                    ) {
+                                        outputFile.delete()
+
+                                        if (continuation.isActive) {
+                                            continuation.resumeWithException(
+                                                exportException
+                                            )
+                                        }
                                     }
                                 }
+                            )
+                            .build()
 
-                                override fun onError(
-                                    composition: Composition,
-                                    exportResult: ExportResult,
-                                    exportException: ExportException
-                                ) {
-                                    if (continuation.isActive) {
-                                        continuation.resumeWithException(
-                                            exportException
-                                        )
-                                    }
-                                }
-                            }
-                        )
-                        .build()
+                        continuation.invokeOnCancellation {
+                            transformer.cancel()
+                            outputFile.delete()
+                        }
 
-                    continuation.invokeOnCancellation {
-                        transformer.cancel()
-                        outputFile.delete()
-                    }
-
-                    try {
                         transformer.start(
                             editedMediaItem,
                             outputFile.absolutePath
                         )
-                    } catch (error: Exception) {
-                        outputFile.delete()
-
-                        if (continuation.isActive) {
-                            continuation.resumeWithException(error)
-                        }
                     }
+                } catch (error: Exception) {
+                    outputFile.delete()
+                    throw error
                 }
             }
         }
