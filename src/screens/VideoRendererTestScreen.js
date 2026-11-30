@@ -151,7 +151,7 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
     );
   }
 
-  return scenes.map((scene, index) => {
+  const parsedScenes = scenes.map((scene, index) => {
     const title =
       typeof scene?.title === 'string'
         ? scene.title.trim()
@@ -174,6 +174,13 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
       label: `Szene ${index + 1}`,
     };
   });
+
+  return {
+    detectedLanguage: String(parsed?.detectedLanguage || '').trim(),
+    detectedLanguageNative: String(parsed?.detectedLanguageNative || '').trim(),
+    detectedLanguageCode: String(parsed?.detectedLanguageCode || '').trim(),
+    scenes: parsedScenes,
+  };
 }
 
 export default function VideoRendererTestScreen({ onBack }) {
@@ -181,6 +188,7 @@ export default function VideoRendererTestScreen({ onBack }) {
   const [entries, setEntries] = useState([]);
   const [selectedImages, setSelectedImages] = useState([]);
   const [sceneTexts, setSceneTexts] = useState([]);
+  const [detectedScreenshotLanguage, setDetectedScreenshotLanguage] = useState(null);
 
   const [bannerRootUri, setBannerRootUri] = useState('');
   const [bannerRootName, setBannerRootName] = useState('');
@@ -275,6 +283,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     setEntries([]);
     setSelectedImages([]);
     setSceneTexts([]);
+    setDetectedScreenshotLanguage(null);
     setBannerUri('');
     setBannerName('');
     setOutputPath('');
@@ -325,6 +334,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setFolderStack([]);
       setSelectedImages([]);
       setSceneTexts([]);
+      setDetectedScreenshotLanguage(null);
       setBannerUri('');
       setBannerName('');
       setOutputPath('');
@@ -351,7 +361,8 @@ export default function VideoRendererTestScreen({ onBack }) {
       setLoading(false);
     }
   }
-    async function openFolder(entry) {
+
+  async function openFolder(entry) {
     if (!entry.isDirectory) return;
 
     await loadFolder(entry.uri, entry.name);
@@ -366,6 +377,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     setFolderStack(newStack);
     setSelectedImages([]);
     setSceneTexts([]);
+    setDetectedScreenshotLanguage(null);
     setBannerUri('');
     setBannerName('');
     setOutputPath('');
@@ -409,6 +421,7 @@ export default function VideoRendererTestScreen({ onBack }) {
         previous.filter((_, index) => index !== existingIndex)
       );
 
+      setDetectedScreenshotLanguage(null);
       return;
     }
 
@@ -430,6 +443,8 @@ export default function VideoRendererTestScreen({ onBack }) {
       ...previous,
       createEmptySceneText(previous.length),
     ]);
+
+    setDetectedScreenshotLanguage(null);
   }
 
   function updateSceneText(index, field, value) {
@@ -489,15 +504,6 @@ export default function VideoRendererTestScreen({ onBack }) {
     return true;
   }
 
-  /**
-   * Sucht das Banner direkt im ausgewählten Banner-Hauptordner.
-   *
-   * Beispiel:
-   * Screenshot-Sprachordner: Deutsch
-   * Banner-Datei: Deutsch.jpg
-   *
-   * Der Dateiname wird ohne Dateiendung verglichen.
-   */
   async function findMatchingBanner() {
     if (!bannerRootUri) {
       return null;
@@ -506,9 +512,16 @@ export default function VideoRendererTestScreen({ onBack }) {
     setBannerLoading(true);
 
     try {
-      const languageName = getScreenshotLanguageFolder();
+      const folderLanguage = getScreenshotLanguageFolder();
 
-      if (!languageName) {
+      const languageCandidates = [
+        detectedScreenshotLanguage?.name,
+        detectedScreenshotLanguage?.nativeName,
+        detectedScreenshotLanguage?.code,
+        folderLanguage,
+      ].filter(Boolean);
+
+      if (languageCandidates.length === 0) {
         return null;
       }
 
@@ -516,8 +529,9 @@ export default function VideoRendererTestScreen({ onBack }) {
         bannerRootUri
       );
 
-      const normalizedLanguage =
-        normalizeFolderName(languageName);
+      const normalizedLanguages = new Set(
+        languageCandidates.map(normalizeFolderName)
+      );
 
       const matchingBanners = bannerEntries.filter(entry => {
         if (entry.isDirectory) {
@@ -527,9 +541,8 @@ export default function VideoRendererTestScreen({ onBack }) {
         const fileNameWithoutExtension =
           entry.name.replace(/\.[^.]+$/, '');
 
-        return (
-          normalizeFolderName(fileNameWithoutExtension) ===
-          normalizedLanguage
+        return normalizedLanguages.has(
+          normalizeFolderName(fileNameWithoutExtension)
         );
       });
 
@@ -575,8 +588,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setBannerLoading(false);
     }
   }
-
-  async function chooseBannerRootFolder() {
+    async function chooseBannerRootFolder() {
     try {
       const permission =
         await SAF.requestDirectoryPermissionsAsync();
@@ -649,13 +661,22 @@ export default function VideoRendererTestScreen({ onBack }) {
         selectedImages.length
       );
 
-      setSceneTexts(parsed);
+      setSceneTexts(parsed.scenes);
+
+      setDetectedScreenshotLanguage({
+        name: parsed.detectedLanguage,
+        nativeName: parsed.detectedLanguageNative,
+        code: parsed.detectedLanguageCode,
+      });
+
+      setBannerUri('');
+      setBannerName('');
       setOutputPath('');
       setSavedPath('');
 
       Alert.alert(
         'KI-Analyse abgeschlossen',
-        'Die Szenentitel und Untertitel wurden für deine Screenshots erstellt.'
+        `Erkannte Screenshot-Sprache: ${parsed.detectedLanguage || 'Nicht angegeben'}. Die Szenentexte wurden erstellt.`
       );
     } catch (error) {
       Alert.alert(
@@ -706,7 +727,8 @@ export default function VideoRendererTestScreen({ onBack }) {
       setCreating(false);
     }
   }
-    async function createTextAnimatedVideoWithBanner() {
+
+  async function createTextAnimatedVideoWithBanner() {
     if (!validateVideoSettings()) return;
 
     if (sceneTexts.length !== selectedImages.length) {
@@ -739,9 +761,15 @@ export default function VideoRendererTestScreen({ onBack }) {
     const matchingBanner = await prepareMatchingBanner();
 
     if (!matchingBanner) {
+      const languageLabel =
+        detectedScreenshotLanguage?.name ||
+        detectedScreenshotLanguage?.nativeName ||
+        getScreenshotLanguageFolder() ||
+        'erkannte Sprache';
+
       Alert.alert(
         'Keine passende Endkarte gefunden',
-        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${getScreenshotLanguageFolder()}" gefunden. Du kannst das Video ohne Endkarte erstellen.`,
+        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${languageLabel}" gefunden. Du kannst das Video ohne Endkarte erstellen.`,
         [
           { text: 'Abbrechen', style: 'cancel' },
           {
@@ -993,6 +1021,7 @@ export default function VideoRendererTestScreen({ onBack }) {
               onPress={() => {
                 setSelectedImages([]);
                 setSceneTexts([]);
+                setDetectedScreenshotLanguage(null);
                 setOutputPath('');
                 setSavedPath('');
               }}
@@ -1003,6 +1032,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             </TouchableOpacity>
           )}
         </View>
+
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             2. Passendes Sprachbanner
@@ -1010,9 +1040,11 @@ export default function VideoRendererTestScreen({ onBack }) {
 
           <Text style={styles.helperText}>
             Der Renderer sucht direkt im ausgewählten Banner-Hauptordner
-            nach einer Bilddatei, deren Dateiname dem Sprachnamen deiner
-            Screenshots entspricht. Beispiel: Deutsch.jpg.
-            Das Banner wird als vier Sekunden lange Endkarte angehängt.
+            nach einer Bilddatei, deren Dateiname der von Gemini erkannten
+            Screenshot-Sprache entspricht. Beispiel: English.jpg.
+            Falls keine Sprache erkannt wurde, wird der Screenshot-Ordnername
+            als Rückfalloption verwendet. Das Banner wird als vier Sekunden
+            lange Endkarte angehängt.
           </Text>
 
           <TouchableOpacity
@@ -1120,8 +1152,9 @@ export default function VideoRendererTestScreen({ onBack }) {
           </Text>
 
           <Text style={styles.helperText}>
-            Gemini analysiert die ausgewählten Screenshots und erstellt
-            passende Überschriften und Untertitel in der Sprache der Screenshots.
+            Gemini analysiert die ausgewählten Original-Screenshots,
+            erkennt deren tatsächliche Oberflächensprache und erstellt
+            passende Überschriften und Untertitel in dieser Sprache.
           </Text>
 
           <TouchableOpacity
@@ -1141,6 +1174,15 @@ export default function VideoRendererTestScreen({ onBack }) {
               </Text>
             )}
           </TouchableOpacity>
+
+          {detectedScreenshotLanguage?.name ? (
+            <Text style={styles.successText}>
+              Erkannte Sprache: {detectedScreenshotLanguage.name}
+              {detectedScreenshotLanguage.code
+                ? ` (${detectedScreenshotLanguage.code})`
+                : ''}
+            </Text>
+          ) : null}
 
           {sceneTexts.map((scene, index) => (
             <View key={`scene-${index}`} style={styles.sceneCard}>
@@ -1177,7 +1219,6 @@ export default function VideoRendererTestScreen({ onBack }) {
             </View>
           ))}
         </View>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             6. Video erstellen
@@ -1282,6 +1323,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
