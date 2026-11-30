@@ -104,8 +104,8 @@ internal class AnimatedSceneTextOverlay(
         val baseTitleSize = 68f * scaleFactor
         val baseSubtitleSize = 43f * scaleFactor
 
-        val titleLines: List<String>
-        val subtitleLines: List<String>
+        var titleLines: List<String> = emptyList()
+        var subtitleLines: List<String> = emptyList()
 
         var titleSize = baseTitleSize
         var subtitleSize = baseSubtitleSize
