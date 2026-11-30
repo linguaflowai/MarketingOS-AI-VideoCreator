@@ -221,12 +221,19 @@ export default function VideoRendererTestScreen({ onBack }) {
     return 'Sprache der Screenshots automatisch erkennen';
   }
 
+    function getScreenshotLanguage() {
+    const languageFolder = getScreenshotLanguageFolder();
+
+    return languageFolder ||
+      'Sprache der Screenshots automatisch erkennen';
+  }
+
   function getScreenshotLanguageFolder() {
     if (folderStack.length < 2) {
       return '';
     }
 
-    return folderStack[folderStack.length - 1]?.name || '';
+    return folderStack[1]?.name || '';
   }
     async function readFolderEntries(uri) {
     const fileUris = await SAF.readDirectoryAsync(uri);
@@ -306,7 +313,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     }
   }
 
-  async function chooseRootFolder() {
+    async function chooseRootFolder() {
     if (Platform.OS !== 'android') {
       Alert.alert(
         'Nicht verfügbar',
@@ -327,17 +334,35 @@ export default function VideoRendererTestScreen({ onBack }) {
         return;
       }
 
+      setLoading(true);
+      setEntries([]);
       setFolderStack([]);
+      setSelectedImages([]);
+      setSceneTexts([]);
+      setBannerUri('');
+      setBannerName('');
+      setOutputPath('');
+      setSavedPath('');
 
-      await loadFolder(
-        permission.directoryUri,
-        'Ausgewählter Hauptordner'
+      const validEntries = await readFolderEntries(
+        permission.directoryUri
       );
+
+      setEntries(validEntries);
+
+      setFolderStack([
+        {
+          uri: permission.directoryUri,
+          name: 'Ausgewählter Hauptordner',
+        },
+      ]);
     } catch (error) {
       Alert.alert(
         'Fehler',
         error?.message || 'Der Ordner konnte nicht ausgewählt werden.'
       );
+    } finally {
+      setLoading(false);
     }
   }
 
