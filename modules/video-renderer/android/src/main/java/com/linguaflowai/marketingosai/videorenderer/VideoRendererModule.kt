@@ -35,7 +35,7 @@ class VideoRendererModule : Module() {
         Name("VideoRenderer")
 
         Function("getStatus") {
-            "VideoRenderer with Media3 is ready"
+            "VideoRenderer Cinematic Motion Engine ready"
         }
 
         AsyncFunction("createVideoFromImage") Coroutine {
@@ -60,8 +60,19 @@ class VideoRendererModule : Module() {
                 .setImageDurationMs(durationSeconds * 1000L)
                 .build()
 
+            val effects = Effects(
+                emptyList(),
+                listOf(
+                    createCameraMovement(
+                        durationSeconds = durationSeconds,
+                        sceneIndex = 0
+                    )
+                )
+            )
+
             val editedMediaItem = EditedMediaItem.Builder(mediaItem)
                 .setFrameRate(30)
+                .setEffects(effects)
                 .build()
 
             val sequence =
@@ -127,14 +138,14 @@ class VideoRendererModule : Module() {
                     .setImageDurationMs(secondsPerImage * 1000L)
                     .build()
 
-                val zoomEffect = createCameraMovement(
+                val cameraEffect = createCameraMovement(
                     durationSeconds = secondsPerImage,
-                    direction = if (index % 2 == 0) 1f else -1f
+                    sceneIndex = index
                 )
 
                 val effects = Effects(
                     emptyList(),
-                    listOf(presentation, zoomEffect)
+                    listOf(presentation, cameraEffect)
                 )
 
                 EditedMediaItem.Builder(mediaItem)
@@ -170,32 +181,157 @@ class VideoRendererModule : Module() {
             saveVideoToDownloads(context, videoPath)
         }
     }
-        private fun createCameraMovement(
+
+    /**
+     * Erstellt pro Szene eine eigene Kamerabewegung.
+     *
+     * Die Original-Screenshot-Pixel werden nicht verändert.
+     * Die Bewegung wird ausschließlich beim Rendern angewendet.
+     */
+    private fun createCameraMovement(
         durationSeconds: Int,
-        direction: Float
+        sceneIndex: Int
     ): MatrixTransformation {
 
         val durationUs = durationSeconds * 1_000_000L
 
         return MatrixTransformation { presentationTimeUs ->
 
-            val progress = (
-                presentationTimeUs.toFloat() / durationUs.toFloat()
+            val rawProgress = (
+                presentationTimeUs.toFloat() /
+                    durationUs.toFloat()
             ).coerceIn(0f, 1f)
 
-            val scale = 1f + (0.08f * progress)
+            // Smoothstep: weicher Start und weiches Ende.
+            val progress =
+                rawProgress * rawProgress *
+                    (3f - 2f * rawProgress)
 
-            val horizontalMovement =
-                direction * 0.025f * progress
+            val movement = when (sceneIndex % 8) {
+
+                // Szene 1: Langsamer Zoom nach vorne.
+                0 -> CameraMotion(
+                    startScale = 1.02f,
+                    endScale = 1.12f,
+                    startX = -0.015f,
+                    endX = 0.015f,
+                    startY = 0f,
+                    endY = 0f
+                )
+
+                // Szene 2: Zoom zurück mit seitlicher Fahrt.
+                1 -> CameraMotion(
+                    startScale = 1.12f,
+                    endScale = 1.04f,
+                    startX = 0.025f,
+                    endX = -0.025f,
+                    startY = 0f,
+                    endY = 0f
+                )
+
+                // Szene 3: Kamerafahrt von links nach rechts.
+                2 -> CameraMotion(
+                    startScale = 1.09f,
+                    endScale = 1.09f,
+                    startX = -0.045f,
+                    endX = 0.045f,
+                    startY = 0f,
+                    endY = 0f
+                )
+
+                // Szene 4: Vertikale Kamerafahrt.
+                3 -> CameraMotion(
+                    startScale = 1.10f,
+                    endScale = 1.10f,
+                    startX = 0f,
+                    endX = 0f,
+                    startY = 0.035f,
+                    endY = -0.035f
+                )
+
+                // Szene 5: Diagonaler Zoom nach vorne.
+                4 -> CameraMotion(
+                    startScale = 1.03f,
+                    endScale = 1.13f,
+                    startX = -0.025f,
+                    endX = 0.025f,
+                    startY = 0.025f,
+                    endY = -0.025f
+                )
+
+                // Szene 6: Diagonaler Zoom zurück.
+                5 -> CameraMotion(
+                    startScale = 1.13f,
+                    endScale = 1.05f,
+                    startX = 0.025f,
+                    endX = -0.025f,
+                    startY = -0.025f,
+                    endY = 0.025f
+                )
+
+                // Szene 7: Langsame seitliche Fahrt.
+                6 -> CameraMotion(
+                    startScale = 1.07f,
+                    endScale = 1.11f,
+                    startX = 0.04f,
+                    endX = -0.035f,
+                    startY = 0f,
+                    endY = 0.015f
+                )
+
+                // Szene 8: Ruhiger, zentraler Zoom.
+                else -> CameraMotion(
+                    startScale = 1.04f,
+                    endScale = 1.14f,
+                    startX = 0f,
+                    endX = 0f,
+                    startY = 0f,
+                    endY = 0f
+                )
+            }
+
+            val scale = interpolate(
+                movement.startScale,
+                movement.endScale,
+                progress
+            )
+
+            val translateX = interpolate(
+                movement.startX,
+                movement.endX,
+                progress
+            )
+
+            val translateY = interpolate(
+                movement.startY,
+                movement.endY,
+                progress
+            )
 
             Matrix().apply {
                 postScale(scale, scale)
-                postTranslate(horizontalMovement, 0f)
+                postTranslate(translateX, translateY)
             }
         }
     }
 
-    private suspend fun exportComposition(
+    private fun interpolate(
+        start: Float,
+        end: Float,
+        progress: Float
+    ): Float {
+        return start + (end - start) * progress
+    }
+
+    private data class CameraMotion(
+        val startScale: Float,
+        val endScale: Float,
+        val startX: Float,
+        val endX: Float,
+        val startY: Float,
+        val endY: Float
+    )
+        private suspend fun exportComposition(
         context: android.content.Context,
         composition: Composition
     ): String {
@@ -302,8 +438,6 @@ class VideoRendererModule : Module() {
                 )
             }
 
-            // Downloads-Collection statt Video-Collection:
-            // Dadurch ist der Ordner Downloads zulässig.
             val collection =
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
