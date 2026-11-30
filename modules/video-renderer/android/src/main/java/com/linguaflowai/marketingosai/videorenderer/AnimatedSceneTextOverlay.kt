@@ -1,4 +1,3 @@
-
 package com.linguaflowai.marketingosai.videorenderer
 
 import android.graphics.Canvas
@@ -8,14 +7,16 @@ import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.media3.effect.CanvasOverlay
-import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Animierte Textebene für eine einzelne Videoszene.
  *
- * Die Ebene wird beim Rendern über den Screenshot gelegt.
- * Das ursprüngliche Bild wird nicht verändert.
+ * Die Animation wird anhand der Szenendauer zyklisch berechnet.
+ * Dadurch beginnt sie auch dann für jede Szene neu,
+ * wenn Media3 fortlaufende Zeitstempel übergibt.
+ *
+ * Das ursprüngliche Screenshot-Bild bleibt unverändert.
  */
 internal class AnimatedSceneTextOverlay(
     private val title: String,
@@ -23,29 +24,50 @@ internal class AnimatedSceneTextOverlay(
     private val durationSeconds: Int
 ) : CanvasOverlay(true) {
 
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(5, 9, 20)
-        alpha = 220
-        style = Paint.Style.FILL
-    }
+    private val backgroundPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(5, 9, 20)
+            alpha = 235
+            style = Paint.Style.FILL
+        }
 
-    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 48f
-        typeface = Typeface.create(
-            "sans-serif",
-            Typeface.BOLD
-        )
-    }
+    private val titlePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 78f
+            typeface = Typeface.create(
+                "sans-serif",
+                Typeface.BOLD
+            )
+            setShadowLayer(
+                3f,
+                0f,
+                2f,
+                Color.BLACK
+            )
+        }
 
-    private val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(220, 232, 248)
-        textSize = 29f
-        typeface = Typeface.create(
-            "sans-serif",
-            Typeface.NORMAL
-        )
-    }
+    private val subtitlePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(235, 242, 252)
+            textSize = 48f
+            typeface = Typeface.create(
+                "sans-serif",
+                Typeface.NORMAL
+            )
+            setShadowLayer(
+                2f,
+                0f,
+                1f,
+                Color.BLACK
+            )
+        }
+
+    private val accentPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(75, 151, 255)
+            style = Paint.Style.FILL
+        }
 
     private val durationUs =
         durationSeconds.coerceAtLeast(1) * 1_000_000L
@@ -70,48 +92,61 @@ internal class AnimatedSceneTextOverlay(
             return
         }
 
-        val progress = (
-            presentationTimeUs.toFloat() /
-                durationUs.toFloat()
-            ).coerceIn(0f, 1f)
+        /*
+         * Wichtig:
+         * Der Zeitstempel wird auf die Szenendauer begrenzt.
+         * So startet die Animation bei jeder Szene erneut,
+         * auch bei fortlaufenden Zeitstempeln.
+         */
+        val localTimeUs =
+            presentationTimeUs
+                .coerceAtLeast(0L) % durationUs
 
         val fadeIn = smoothStep(
-            (presentationTimeUs / 450_000f).coerceIn(0f, 1f)
+            (localTimeUs / 450_000f)
+                .coerceIn(0f, 1f)
         )
 
-        val fadeOutStart =
-            (durationUs - 500_000L).coerceAtLeast(0L)
+        val fadeOutDurationUs = 550_000L
+
+        val remainingUs =
+            durationUs - localTimeUs
 
         val fadeOut = smoothStep(
             (
-                (durationUs - presentationTimeUs).toFloat() /
-                    (durationUs - fadeOutStart)
-                        .coerceAtLeast(1L).toFloat()
+                remainingUs.toFloat() /
+                    fadeOutDurationUs.toFloat()
                 ).coerceIn(0f, 1f)
         )
 
         val alpha = min(fadeIn, fadeOut)
             .coerceIn(0f, 1f)
 
-        val slideOffset =
-            34f * (1f - fadeIn)
+        val scaleFactor = min(
+            width / 1080f,
+            height / 1350f
+        ).coerceAtLeast(0.5f)
 
-        val scaleFactor = height / 1920f
-
-        val horizontalPadding = 48f * scaleFactor
-        val verticalPadding = 30f * scaleFactor
-
-        val panelWidth =
-            width - (horizontalPadding * 2f)
-
-        val textMaxWidth =
-            panelWidth - (verticalPadding * 2f)
-
-        titlePaint.textSize =
+        val horizontalPadding =
             48f * scaleFactor
 
+        val verticalPadding =
+            34f * scaleFactor
+
+        val panelWidth =
+            width - horizontalPadding * 2f
+
+        val textMaxWidth =
+            panelWidth - verticalPadding * 2f
+
+        titlePaint.textSize =
+            76f * scaleFactor
+
         subtitlePaint.textSize =
-            29f * scaleFactor
+            48f * scaleFactor
+
+        accentPaint.strokeWidth =
+            7f * scaleFactor
 
         val titleLines = wrapText(
             title,
@@ -135,7 +170,7 @@ internal class AnimatedSceneTextOverlay(
         val subtitleLineHeight =
             subtitlePaint.fontMetrics.run {
                 descent - ascent
-            } * 1.18f
+            } * 1.20f
 
         val titleHeight =
             titleLines.size * titleLineHeight
@@ -144,24 +179,35 @@ internal class AnimatedSceneTextOverlay(
             subtitleLines.size * subtitleLineHeight
 
         val spacing =
-            if (titleLines.isNotEmpty() &&
+            if (
+                titleLines.isNotEmpty() &&
                 subtitleLines.isNotEmpty()
             ) {
-                13f * scaleFactor
+                18f * scaleFactor
             } else {
                 0f
             }
 
         val contentHeight =
-            titleHeight + spacing + subtitleHeight
+            titleHeight +
+                spacing +
+                subtitleHeight
 
         val panelHeight =
-            contentHeight + verticalPadding * 2f
+            contentHeight +
+                verticalPadding * 2f
 
         val left = horizontalPadding
         val right = width - horizontalPadding
-        val bottom = height - (height * 0.075f)
-        val top = bottom - panelHeight
+
+        val bottom =
+            height - height * 0.065f
+
+        val top =
+            bottom - panelHeight
+
+        val slideOffset =
+            42f * scaleFactor * (1f - fadeIn)
 
         val saveCount = canvas.save()
 
@@ -171,21 +217,48 @@ internal class AnimatedSceneTextOverlay(
         )
 
         backgroundPaint.alpha =
-            (220f * alpha).toInt().coerceIn(0, 255)
+            (235f * alpha)
+                .toInt()
+                .coerceIn(0, 255)
 
         canvas.drawRoundRect(
-            RectF(left, top, right, bottom),
-            24f * scaleFactor,
-            24f * scaleFactor,
+            RectF(
+                left,
+                top,
+                right,
+                bottom
+            ),
+            28f * scaleFactor,
+            28f * scaleFactor,
             backgroundPaint
         )
 
+        accentPaint.alpha =
+            (255f * alpha)
+                .toInt()
+                .coerceIn(0, 255)
+
+        canvas.drawRoundRect(
+            RectF(
+                left,
+                top + 18f * scaleFactor,
+                left + 7f * scaleFactor,
+                bottom - 18f * scaleFactor
+            ),
+            4f * scaleFactor,
+            4f * scaleFactor,
+            accentPaint
+        )
+
         var baseline =
-            top + verticalPadding -
+            top +
+                verticalPadding -
                 titlePaint.fontMetrics.ascent
 
         titlePaint.alpha =
-            (255f * alpha).toInt().coerceIn(0, 255)
+            (255f * alpha)
+                .toInt()
+                .coerceIn(0, 255)
 
         titleLines.forEach { line ->
             canvas.drawText(
@@ -205,7 +278,9 @@ internal class AnimatedSceneTextOverlay(
                 -subtitlePaint.fontMetrics.ascent
 
             subtitlePaint.alpha =
-                (255f * alpha).toInt().coerceIn(0, 255)
+                (255f * alpha)
+                    .toInt()
+                    .coerceIn(0, 255)
 
             subtitleLines.forEach { line ->
                 canvas.drawText(
@@ -269,7 +344,10 @@ internal class AnimatedSceneTextOverlay(
             lines.add(currentLine)
         }
 
-        if (lines.size == maxLines) {
+        if (
+            lines.size == maxLines &&
+            lines.isNotEmpty()
+        ) {
             val lastIndex = lines.lastIndex
             var lastLine = lines[lastIndex]
 
@@ -288,6 +366,7 @@ internal class AnimatedSceneTextOverlay(
 
     private fun smoothStep(value: Float): Float {
         val x = value.coerceIn(0f, 1f)
+
         return x * x * (3f - 2f * x)
     }
 }
