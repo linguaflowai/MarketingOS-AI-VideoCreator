@@ -1,9 +1,15 @@
+
 import { requireNativeModule } from 'expo-modules-core';
 
 export type VideoFormat =
   | 'portrait'
   | 'landscape'
   | 'feed';
+
+export type VideoSceneText = {
+  title: string;
+  subtitle: string;
+};
 
 export type VideoRendererModuleType = {
   getStatus(): string;
@@ -19,12 +25,22 @@ export type VideoRendererModuleType = {
     format: VideoFormat
   ): Promise<string>;
 
+  createVideoFromImagesWithText(
+    imageUris: string[],
+    secondsPerImage: number,
+    format: VideoFormat,
+    titles: string[],
+    subtitles: string[]
+  ): Promise<string>;
+
   saveVideoToDownloads(
     videoPath: string
   ): Promise<string>;
 };
 
 const VideoRenderer =
-  requireNativeModule<VideoRendererModuleType>('VideoRenderer');
+  requireNativeModule<VideoRendererModuleType>(
+    'VideoRenderer'
+  );
 
 export default VideoRenderer;
