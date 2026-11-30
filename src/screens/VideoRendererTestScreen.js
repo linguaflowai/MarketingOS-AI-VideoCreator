@@ -16,6 +16,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 
 import {
+  analyzeScreenshotsWithGemini,
+} from '../services/ai/aiClients';
+
+import {
   createVideoFromImage,
   createVideoFromImages,
   createVideoFromImagesWithText,
@@ -70,6 +74,97 @@ function createEmptySceneText(index) {
   };
 }
 
+/**
+ * Liest die JSON-Antwort der Gemini-Bilderkennung.
+ * Erwartetes Format:
+ * {
+ *   "scenes": [
+ *     { "title": "...", "subtitle": "..." }
+ *   ]
+ * }
+ */
+function parseGeminiSceneResponse(responseText, expectedCount) {
+  if (typeof responseText !== 'string' || !responseText.trim()) {
+    throw new Error('Gemini hat keine auswertbare Antwort geliefert.');
+  }
+
+  let cleaned = responseText.trim();
+
+  cleaned = cleaned
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let parsed;
+
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const firstObject = cleaned.indexOf('{');
+    const lastObject = cleaned.lastIndexOf('}');
+
+    if (firstObject === -1 || lastObject <= firstObject) {
+      throw new Error(
+        'Die Gemini-Antwort enthält kein gültiges JSON.'
+      );
+    }
+
+    try {
+      parsed = JSON.parse(
+        cleaned.slice(firstObject, lastObject + 1)
+      );
+    } catch {
+      throw new Error(
+        'Die Szenentexte konnten nicht aus der Gemini-Antwort gelesen werden.'
+      );
+    }
+  }
+
+  const scenes = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.scenes)
+      ? parsed.scenes
+      : Array.isArray(parsed?.results)
+        ? parsed.results
+        : null;
+
+  if (!scenes) {
+    throw new Error(
+      'Gemini hat keine Szenenliste zurückgegeben.'
+    );
+  }
+
+  if (scenes.length !== expectedCount) {
+    throw new Error(
+      `Gemini hat ${scenes.length} statt ${expectedCount} Szenen geliefert. Bitte versuche es erneut.`
+    );
+  }
+
+  return scenes.map((scene, index) => {
+    const title =
+      typeof scene?.title === 'string'
+        ? scene.title.trim()
+        : '';
+
+    const subtitle =
+      typeof scene?.subtitle === 'string'
+        ? scene.subtitle.trim()
+        : '';
+
+    if (!title && !subtitle) {
+      throw new Error(
+        `Für Szene ${index + 1} wurden keine Texte erstellt.`
+      );
+    }
+
+    return {
+      title: title.slice(0, 100),
+      subtitle: subtitle.slice(0, 180),
+      label: `Szene ${index + 1}`,
+    };
+  });
+}
+
 export default function VideoRendererTestScreen({ onBack }) {
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -82,6 +177,7 @@ export default function VideoRendererTestScreen({ onBack }) {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [analyzingAI, setAnalyzingAI] = useState(false);
 
   const [outputPath, setOutputPath] = useState('');
   const [savedPath, setSavedPath] = useState('');
@@ -90,6 +186,19 @@ export default function VideoRendererTestScreen({ onBack }) {
 
   const totalDuration =
     selectedImages.length * (Number(duration) || 0);
+
+  function getScreenshotLanguage() {
+    const languageFolders = folderStack
+      .slice(1)
+      .map(folder => folder.name)
+      .filter(Boolean);
+
+    if (languageFolders.length > 0) {
+      return languageFolders.join(' / ');
+    }
+
+    return 'Sprache der Screenshots automatisch erkennen';
+  }
 
   async function readFolderEntries(uri) {
     const fileUris = await SAF.readDirectoryAsync(uri);
@@ -243,37 +352,40 @@ export default function VideoRendererTestScreen({ onBack }) {
     setOutputPath('');
     setSavedPath('');
 
-    setSelectedImages(previous => {
-      const existingIndex = previous.findIndex(
-        item => item.uri === entry.uri
+    const existingIndex = selectedImages.findIndex(
+      item => item.uri === entry.uri
+    );
+
+    if (existingIndex !== -1) {
+      setSelectedImages(previous =>
+        previous.filter(item => item.uri !== entry.uri)
       );
 
-      if (existingIndex !== -1) {
-        setSceneTexts(current =>
-          current.filter((_, index) => index !== existingIndex)
-        );
+      setSceneTexts(previous =>
+        previous.filter((_, index) => index !== existingIndex)
+      );
 
-        return previous.filter(
-          item => item.uri !== entry.uri
-        );
-      }
+      return;
+    }
 
-      if (previous.length >= 8) {
-        Alert.alert(
-          'Maximal 8 Bilder',
-          'Für ein Video kannst du bis zu acht Screenshots auswählen.'
-        );
+    if (selectedImages.length >= 8) {
+      Alert.alert(
+        'Maximal 8 Bilder',
+        'Für ein Video kannst du bis zu acht Screenshots auswählen.'
+      );
 
-        return previous;
-      }
+      return;
+    }
 
-      setSceneTexts(current => [
-        ...current,
-        createEmptySceneText(current.length),
-      ]);
+    setSelectedImages(previous => [
+      ...previous,
+      entry,
+    ]);
 
-      return [...previous, entry];
-    });
+    setSceneTexts(previous => [
+      ...previous,
+      createEmptySceneText(previous.length),
+    ]);
   }
 
   function updateSceneText(index, field, value) {
@@ -331,6 +443,56 @@ export default function VideoRendererTestScreen({ onBack }) {
     }
 
     return true;
+  }
+
+  async function analyzeScreenshotsWithAI() {
+    if (selectedImages.length === 0) {
+      Alert.alert(
+        'Keine Screenshots',
+        'Bitte wähle zuerst deine Screenshots aus.'
+      );
+      return;
+    }
+
+    if (analyzingAI || creating || saving) return;
+
+    setAnalyzingAI(true);
+    setOutputPath('');
+    setSavedPath('');
+
+    try {
+      const imageUris = selectedImages.map(
+        item => item.uri
+      );
+
+      const language = getScreenshotLanguage();
+
+      const result = await analyzeScreenshotsWithGemini({
+        imageUris,
+        language,
+        maxOutputTokens: 2500,
+      });
+
+      const generatedScenes = parseGeminiSceneResponse(
+        result?.text,
+        selectedImages.length
+      );
+
+      setSceneTexts(generatedScenes);
+
+      Alert.alert(
+        'Screenshot-Analyse abgeschlossen',
+        `Gemini hat ${generatedScenes.length} Szenen analysiert und Überschriften sowie Untertitel erstellt.\n\nSprachvorgabe: ${language}`
+      );
+    } catch (error) {
+      Alert.alert(
+        'KI-Analyse fehlgeschlagen',
+        error?.message ||
+          'Die Screenshots konnten nicht analysiert werden.'
+      );
+    } finally {
+      setAnalyzingAI(false);
+    }
   }
 
   async function createMultiImageVideo() {
@@ -469,8 +631,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setCreating(false);
     }
   }
-
-  async function exportVideoToDownloads() {
+    async function exportVideoToDownloads() {
     if (!outputPath) {
       Alert.alert(
         'Keine Videodatei',
@@ -518,7 +679,12 @@ export default function VideoRendererTestScreen({ onBack }) {
             ? openFolder(entry)
             : toggleImage(entry)
         }
-        disabled={loading || creating || saving}
+        disabled={
+          loading ||
+          creating ||
+          saving ||
+          analyzingAI
+        }
       >
         {entry.isDirectory ? (
           <View style={styles.folderIcon}>
@@ -551,7 +717,8 @@ export default function VideoRendererTestScreen({ onBack }) {
         </Text>
       </Pressable>
     );
-}
+  }
+
   function renderSceneTextEditor(scene, index) {
     const image = selectedImages[index];
 
@@ -591,7 +758,11 @@ export default function VideoRendererTestScreen({ onBack }) {
           placeholder="Kurze aufmerksamkeitsstarke Überschrift"
           placeholderTextColor="#8291A8"
           maxLength={100}
-          editable={!creating && !saving}
+          editable={
+            !creating &&
+            !saving &&
+            !analyzingAI
+          }
         />
 
         <Text style={styles.sceneFieldLabel}>
@@ -613,7 +784,11 @@ export default function VideoRendererTestScreen({ onBack }) {
           multiline
           numberOfLines={2}
           textAlignVertical="top"
-          editable={!creating && !saving}
+          editable={
+            !creating &&
+            !saving &&
+            !analyzingAI
+          }
         />
 
         <Text style={styles.sceneHint}>
@@ -665,7 +840,12 @@ export default function VideoRendererTestScreen({ onBack }) {
           <Pressable
             style={styles.primaryButton}
             onPress={chooseRootFolder}
-            disabled={loading || creating || saving}
+            disabled={
+              loading ||
+              creating ||
+              saving ||
+              analyzingAI
+            }
           >
             <Text style={styles.primaryButtonText}>
               Android-Dateimanager öffnen
@@ -768,7 +948,11 @@ export default function VideoRendererTestScreen({ onBack }) {
                     selected && styles.selectedFormat,
                   ]}
                   onPress={() => selectFormat(item.id)}
-                  disabled={creating || saving}
+                  disabled={
+                    creating ||
+                    saving ||
+                    analyzingAI
+                  }
                 >
                   <View style={styles.formatRadio}>
                     {selected && (
@@ -798,7 +982,65 @@ export default function VideoRendererTestScreen({ onBack }) {
         {selectedImages.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              4. Animierte Texte pro Szene
+              4. KI-Screenshot-Analyse
+            </Text>
+
+            <Text style={styles.description}>
+              Gemini analysiert deine ausgewählten Screenshots
+              und erstellt für jede Szene eine passende Überschrift
+              und einen Untertitel. Die Auswahlreihenfolge bleibt erhalten.
+            </Text>
+
+            <View style={styles.languageInfo}>
+              <Text style={styles.languageInfoLabel}>
+                Sprache für die KI-Texte
+              </Text>
+
+              <Text style={styles.languageInfoValue}>
+                {getScreenshotLanguage()}
+              </Text>
+            </View>
+
+            <Pressable
+              style={[
+                styles.primaryButton,
+                styles.aiButton,
+                (analyzingAI || creating || saving) &&
+                  styles.disabledButton,
+              ]}
+              onPress={analyzeScreenshotsWithAI}
+              disabled={
+                analyzingAI ||
+                creating ||
+                saving
+              }
+            >
+              {analyzingAI ? (
+                <View style={styles.loadingButtonContent}>
+                  <ActivityIndicator color="#FFFFFF" />
+
+                  <Text style={styles.primaryButtonText}>
+                    Gemini analysiert Screenshots …
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.primaryButtonText}>
+                  Screenshots mit Gemini analysieren
+                </Text>
+              )}
+            </Pressable>
+
+            <Text style={styles.aiHint}>
+              Die Analyse verwendet die freigegebenen Gemini-Modelle.
+              Die erzeugten Texte kannst du anschließend bearbeiten.
+            </Text>
+          </View>
+        )}
+
+        {selectedImages.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              5. Animierte Texte pro Szene
             </Text>
 
             <Text style={styles.description}>
@@ -815,7 +1057,7 @@ export default function VideoRendererTestScreen({ onBack }) {
         {selectedImages.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              5. Video erstellen
+              6. Video erstellen
             </Text>
 
             <Text style={styles.description}>
@@ -839,7 +1081,11 @@ export default function VideoRendererTestScreen({ onBack }) {
               maxLength={2}
               placeholder="4"
               placeholderTextColor="#8B95A7"
-              editable={!creating && !saving}
+              editable={
+                !creating &&
+                !saving &&
+                !analyzingAI
+              }
             />
 
             <View style={styles.durationBox}>
@@ -861,10 +1107,15 @@ export default function VideoRendererTestScreen({ onBack }) {
               style={[
                 styles.primaryButton,
                 styles.textVideoButton,
-                (creating || saving) && styles.disabledButton,
+                (creating || saving || analyzingAI) &&
+                  styles.disabledButton,
               ]}
               onPress={createTextAnimatedVideo}
-              disabled={creating || saving}
+              disabled={
+                creating ||
+                saving ||
+                analyzingAI
+              }
             >
               {creating ? (
                 <ActivityIndicator color="#FFFFFF" />
@@ -878,10 +1129,15 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Pressable
               style={[
                 styles.secondaryButton,
-                (creating || saving) && styles.disabledButton,
+                (creating || saving || analyzingAI) &&
+                  styles.disabledButton,
               ]}
               onPress={createMultiImageVideo}
-              disabled={creating || saving}
+              disabled={
+                creating ||
+                saving ||
+                analyzingAI
+              }
             >
               <Text style={styles.secondaryButtonText}>
                 Video ohne Texte erstellen
@@ -891,16 +1147,20 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Pressable
               style={[
                 styles.secondaryButton,
-                (creating || saving) && styles.disabledButton,
+                (creating || saving || analyzingAI) &&
+                  styles.disabledButton,
               ]}
               onPress={createSingleImageTest}
-              disabled={creating || saving}
+              disabled={
+                creating ||
+                saving ||
+                analyzingAI
+              }
             >
               <Text style={styles.secondaryButtonText}>
                 Nur erstes Bild als Testvideo
               </Text>
             </Pressable>
-
             {outputPath !== '' && (
               <View style={styles.resultBox}>
                 <Text style={styles.resultTitle}>
@@ -918,7 +1178,10 @@ export default function VideoRendererTestScreen({ onBack }) {
                   ]}
                   onPress={exportVideoToDownloads}
                   disabled={
-                    saving || creating || savedPath !== ''
+                    saving ||
+                    creating ||
+                    analyzingAI ||
+                    savedPath !== ''
                   }
                 >
                   {saving ? (
@@ -967,6 +1230,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -1044,6 +1308,39 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  aiButton: {
+    backgroundColor: '#2878A8',
+  },
+  loadingButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  aiHint: {
+    color: '#8298B5',
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 10,
+  },
+  languageInfo: {
+    backgroundColor: '#17243A',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#304562',
+    padding: 12,
+    marginBottom: 8,
+  },
+  languageInfoLabel: {
+    color: '#8FA4C1',
+    fontSize: 11,
+  },
+  languageInfoValue: {
+    color: '#D9E7F8',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 4,
   },
   textVideoButton: {
     backgroundColor: '#7651C9',
