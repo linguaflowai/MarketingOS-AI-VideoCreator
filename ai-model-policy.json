@@ -1,12 +1,14 @@
+
 {
-  "version": 2,
-  "updatedAt": "2026-11-28",
+  "version": 3,
+  "updatedAt": "2026-11-30",
   "gemini": [
     {
       "id": "gemini-3.5-flash-lite",
       "freeTier": true,
       "minimumRpm": 10,
       "textGeneration": true,
+      "imageAnalysis": true,
       "enabled": true
     },
     {
@@ -14,6 +16,7 @@
       "freeTier": true,
       "minimumRpm": 10,
       "textGeneration": true,
+      "imageAnalysis": true,
       "enabled": true
     }
   ],
