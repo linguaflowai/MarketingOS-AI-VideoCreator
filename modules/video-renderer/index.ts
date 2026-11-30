@@ -1,4 +1,3 @@
-
 import { requireNativeModule } from 'expo-modules-core';
 
 export type VideoFormat =
@@ -31,6 +30,15 @@ export type VideoRendererModuleType = {
     format: VideoFormat,
     titles: string[],
     subtitles: string[]
+  ): Promise<string>;
+
+  createVideoFromImagesWithTextAndBanner(
+    imageUris: string[],
+    secondsPerImage: number,
+    format: VideoFormat,
+    titles: string[],
+    subtitles: string[],
+    bannerUri: string
   ): Promise<string>;
 
   saveVideoToDownloads(
