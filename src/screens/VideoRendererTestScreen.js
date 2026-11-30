@@ -351,8 +351,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setLoading(false);
     }
   }
-
-  async function openFolder(entry) {
+    async function openFolder(entry) {
     if (!entry.isDirectory) return;
 
     await loadFolder(entry.uri, entry.name);
@@ -489,7 +488,17 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     return true;
   }
-    async function findMatchingBanner() {
+
+  /**
+   * Sucht das Banner direkt im ausgewählten Banner-Hauptordner.
+   *
+   * Beispiel:
+   * Screenshot-Sprachordner: Deutsch
+   * Banner-Datei: Deutsch.jpg
+   *
+   * Der Dateiname wird ohne Dateiendung verglichen.
+   */
+  async function findMatchingBanner() {
     if (!bannerRootUri) {
       return null;
     }
@@ -503,48 +512,62 @@ export default function VideoRendererTestScreen({ onBack }) {
         return null;
       }
 
-      const rootEntries = await readFolderEntries(
+      const bannerEntries = await readFolderEntries(
         bannerRootUri
       );
 
       const normalizedLanguage =
         normalizeFolderName(languageName);
 
-      const languageFolder = rootEntries.find(
-        entry =>
-          entry.isDirectory &&
-          normalizeFolderName(entry.name) === normalizedLanguage
-      );
+      const matchingBanners = bannerEntries.filter(entry => {
+        if (entry.isDirectory) {
+          return false;
+        }
 
-      if (!languageFolder) {
-        return null;
-      }
-
-      const bannerEntries = await readFolderEntries(
-        languageFolder.uri
-      );
-
-      const images = bannerEntries.filter(
-        entry => !entry.isDirectory
-      );
-
-      if (images.length === 0) {
-        return null;
-      }
-
-      const preferredBanner = images.find(entry => {
-        const name = normalizeFolderName(entry.name);
+        const fileNameWithoutExtension =
+          entry.name.replace(/\.[^.]+$/, '');
 
         return (
-          name.includes('banner') ||
-          name.includes('endcard') ||
-          name.includes('endkarte')
+          normalizeFolderName(fileNameWithoutExtension) ===
+          normalizedLanguage
         );
       });
 
-      return preferredBanner || (
-        images.length === 1 ? images[0] : null
-      );
+      if (matchingBanners.length === 0) {
+        return null;
+      }
+
+      const extensionPriority = [
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.webp',
+        '.heic',
+      ];
+
+      matchingBanners.sort((a, b) => {
+        const extensionA =
+          a.name.slice(a.name.lastIndexOf('.')).toLowerCase();
+
+        const extensionB =
+          b.name.slice(b.name.lastIndexOf('.')).toLowerCase();
+
+        const priorityA =
+          extensionPriority.indexOf(extensionA);
+
+        const priorityB =
+          extensionPriority.indexOf(extensionB);
+
+        const valueA =
+          priorityA === -1 ? 999 : priorityA;
+
+        const valueB =
+          priorityB === -1 ? 999 : priorityB;
+
+        return valueA - valueB;
+      });
+
+      return matchingBanners[0];
     } catch (error) {
       console.error('[Banner-Suche]', error);
       return null;
@@ -573,7 +596,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
       Alert.alert(
         'Banner-Ordner gespeichert',
-        'Der passende Sprachordner wird beim Erstellen des Videos automatisch gesucht.'
+        'Beim Erstellen wird direkt nach einer Banner-Bilddatei mit dem passenden Sprachnamen gesucht, zum Beispiel Deutsch.jpg.'
       );
     } catch (error) {
       Alert.alert(
@@ -683,8 +706,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setCreating(false);
     }
   }
-
-  async function createTextAnimatedVideoWithBanner() {
+    async function createTextAnimatedVideoWithBanner() {
     if (!validateVideoSettings()) return;
 
     if (sceneTexts.length !== selectedImages.length) {
@@ -719,7 +741,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     if (!matchingBanner) {
       Alert.alert(
         'Keine passende Endkarte gefunden',
-        'Im Banner-Hauptordner wurde kein passender Banner für diese Sprache gefunden. Du kannst das Video ohne Endkarte erstellen.',
+        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${getScreenshotLanguageFolder()}" gefunden. Du kannst das Video ohne Endkarte erstellen.`,
         [
           { text: 'Abbrechen', style: 'cancel' },
           {
@@ -856,7 +878,8 @@ export default function VideoRendererTestScreen({ onBack }) {
       setSaving(false);
     }
   }
-    return (
+
+  return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
         style={styles.container}
@@ -980,15 +1003,15 @@ export default function VideoRendererTestScreen({ onBack }) {
             </TouchableOpacity>
           )}
         </View>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             2. Passendes Sprachbanner
           </Text>
 
           <Text style={styles.helperText}>
-            Der Renderer sucht im ausgewählten Banner-Hauptordner automatisch
-            nach einem Unterordner mit demselben Sprachnamen wie deine Screenshots.
+            Der Renderer sucht direkt im ausgewählten Banner-Hauptordner
+            nach einer Bilddatei, deren Dateiname dem Sprachnamen deiner
+            Screenshots entspricht. Beispiel: Deutsch.jpg.
             Das Banner wird als vier Sekunden lange Endkarte angehängt.
           </Text>
 
@@ -1259,7 +1282,6 @@ export default function VideoRendererTestScreen({ onBack }) {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
