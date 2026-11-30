@@ -508,89 +508,57 @@ export default function VideoRendererTestScreen({ onBack }) {
   }
 
   async function findMatchingBanner() {
-    if (!bannerRootUri) {
-      return null;
-    }
-
-    setBannerLoading(true);
-
-    try {
-      const folderLanguage = getScreenshotLanguageFolder();
-
-      const languageCandidates = [
-        detectedScreenshotLanguage?.name,
-        detectedScreenshotLanguage?.nativeName,
-        detectedScreenshotLanguage?.code,
-        folderLanguage,
-      ].filter(Boolean);
-
-      if (languageCandidates.length === 0) {
-        return null;
-      }
-
-      const bannerEntries = await readFolderEntries(
-        bannerRootUri
-      );
-
-      const normalizedLanguages = new Set(
-        languageCandidates.map(normalizeFolderName)
-      );
-
-      const matchingBanners = bannerEntries.filter(entry => {
-        if (entry.isDirectory) {
-          return false;
-        }
-
-        const fileNameWithoutExtension =
-          entry.name.replace(/\.[^.]+$/, '');
-
-        return normalizedLanguages.has(
-          normalizeFolderName(fileNameWithoutExtension)
-        );
-      });
-
-      if (matchingBanners.length === 0) {
-        return null;
-      }
-
-      const extensionPriority = [
-        '.png',
-        '.jpg',
-        '.jpeg',
-        '.webp',
-        '.heic',
-      ];
-
-      matchingBanners.sort((a, b) => {
-        const extensionA =
-          a.name.slice(a.name.lastIndexOf('.')).toLowerCase();
-
-        const extensionB =
-          b.name.slice(b.name.lastIndexOf('.')).toLowerCase();
-
-        const priorityA =
-          extensionPriority.indexOf(extensionA);
-
-        const priorityB =
-          extensionPriority.indexOf(extensionB);
-
-        const valueA =
-          priorityA === -1 ? 999 : priorityA;
-
-        const valueB =
-          priorityB === -1 ? 999 : priorityB;
-
-        return valueA - valueB;
-      });
-
-      return matchingBanners[0];
-    } catch (error) {
-      console.error('[Banner-Suche]', error);
-      return null;
-    } finally {
-      setBannerLoading(false);
-    }
+  if (!bannerRootUri) {
+    return null;
   }
+
+  setBannerLoading(true);
+
+  try {
+    const folderLanguage = getScreenshotLanguageFolder();
+
+    const languageCandidates = [
+      detectedScreenshotLanguage?.name,
+      detectedScreenshotLanguage?.nativeName,
+      folderLanguage,
+    ].filter(Boolean);
+
+    if (languageCandidates.length === 0) {
+      return null;
+    }
+
+    // Ausschließlich Dateien direkt im Banner-Hauptordner lesen.
+    const bannerEntries = await readFolderEntries(bannerRootUri);
+
+    const normalizedLanguages = new Set(
+      languageCandidates.map(normalizeFolderName)
+    );
+
+    // Ausschließlich JPG-Dateien mit passendem Sprachnamen zulassen.
+    const matchingBanner = bannerEntries.find(entry => {
+      if (entry.isDirectory) {
+        return false;
+      }
+
+      if (!entry.name.toLowerCase().endsWith('.jpg')) {
+        return false;
+      }
+
+      const languageName = entry.name.replace(/\.jpg$/i, '');
+
+      return normalizedLanguages.has(
+        normalizeFolderName(languageName)
+      );
+    });
+
+    return matchingBanner || null;
+  } catch (error) {
+    console.error('[Banner-Suche]', error);
+    return null;
+  } finally {
+    setBannerLoading(false);
+  }
+}
     async function chooseBannerRootFolder() {
     try {
       const permission =
