@@ -1518,66 +1518,51 @@ function buildScreenshotAnalysisPrompt(
   language: string,
   imageCount: number,
 ): string {
-  // Der Ordnername und die Gerätesprache dürfen
-  // die Erkennung der Screenshot-Sprache nicht beeinflussen.
   void language;
 
   return `
 Du bist ein professioneller Marketing- und Video-Creator.
 
-Analysiere alle ${imageCount} angehängten Original-Screenshots
-einer mobilen App.
+Analysiere alle ${imageCount} angehängten Original-Screenshots.
 
-SEHR WICHTIG – SPRACHERKENNUNG:
-
-1. Untersuche zuerst ausschließlich die tatsächlich sichtbaren
-   Texte innerhalb der angehängten Bilder.
-2. Erkenne daraus selbstständig die vorherrschende Sprache
-   der App-Oberfläche.
-3. Verwende genau diese erkannte Sprache für ALLE Titel
-   und Untertitel des Videos.
-4. Wenn die sichtbare App-Oberfläche Englisch ist,
-   müssen sämtliche Videotexte auf Englisch sein.
-5. Übersetze englische App-Inhalte NICHT ins Deutsche.
-6. Ignoriere vollständig:
-   - die Sprache des Smartphones
-   - die Sprache dieser Anweisung
-   - den Namen des Screenshot-Ordners
-   - den Namen der App
-   - externe OCR- oder Übersetzungstexte
-7. Entscheidend sind ausschließlich die Originalbilder.
-8. Bei mehreren Sprachen verwende die Sprache,
-   die auf der App-Oberfläche überwiegt.
+SPRACHERKENNUNG:
+- Erkenne die Sprache ausschließlich anhand der sichtbaren Texte
+  in den Originalbildern.
+- Ignoriere Smartphone-Sprache, Ordnernamen und Anweisungssprache.
+- Verwende die erkannte Sprache für alle Szenentitel und Untertitel.
+- Übersetze englische App-Inhalte nicht ins Deutsche.
+- Bei mehreren Sprachen gilt die überwiegende App-Sprache.
 
 INHALT:
-
 - Die Reihenfolge der Bilder ist verbindlich.
-- Bild 1 entspricht Szene 1, Bild 2 Szene 2 usw.
-- Analysiere den tatsächlichen sichtbaren Bildinhalt.
+- Bild 1 entspricht Szene 1 usw.
 - Erfinde keine Funktionen.
 - Erhalte Produkt- und Funktionsnamen.
-- Beschreibe die App professionell und werbewirksam.
-- Erzeuge für jedes Bild einen eigenen Titel und Untertitel.
-- Titel kurz und aufmerksamkeitsstark.
-- Untertitel erklären den sichtbaren Nutzen.
+- Erstelle pro Bild einen kurzen Titel und Untertitel.
 - Keine Emojis.
-- Keine zusätzlichen Erklärungen außerhalb des JSON.
+- Keine Erklärungen außerhalb des JSON.
 
 Antworte ausschließlich mit gültigem JSON:
 
 {
+  "detectedLanguage": "English",
+  "detectedLanguageNative": "English",
+  "detectedLanguageCode": "en",
   "scenes": [
     {
       "index": 1,
-      "title": "Title in detected screenshot language",
-      "subtitle": "Subtitle in detected screenshot language"
+      "title": "Title in detected language",
+      "subtitle": "Subtitle in detected language"
     }
   ]
 }
 
+Gib den englischen Sprachnamen, die Eigenbezeichnung und
+den ISO-639-1-Sprachcode zurück. Wenn der Code nicht sicher
+erkennbar ist, verwende einen leeren String.
+
 Erzeuge genau ${imageCount} Szenen.
 Die Indizes beginnen bei 1 und laufen fortlaufend.
-Gib keine Markdown-Codeblöcke aus.
 `.trim();
 }
 
