@@ -97,10 +97,10 @@ internal class AnimatedSceneTextOverlay(
         val panelWidth = width - horizontalMargin * 2f
         val innerPadding = 42f * scaleFactor
         val textMaxWidth = panelWidth - innerPadding * 2f
-        val maxPanelHeight = height * 0.42f
+        val maxPanelHeight = height * 0.46f
 
         val baseTitleSize = 68f * scaleFactor
-        val baseSubtitleSize = 43f * scaleFactor
+        val baseSubtitleSize = 52f * scaleFactor
 
         var titleSize = baseTitleSize
         var subtitleSize = baseSubtitleSize
@@ -144,7 +144,7 @@ internal class AnimatedSceneTextOverlay(
             subtitleLineHeight =
                 subtitlePaint.fontMetrics.run {
                     descent - ascent
-                } * 1.22f
+                } * 1.15f
 
             val currentTitleHeight =
                 currentTitleLines.size * titleLineHeight
@@ -157,7 +157,7 @@ internal class AnimatedSceneTextOverlay(
                     currentTitleLines.isNotEmpty() &&
                     currentSubtitleLines.isNotEmpty()
                 ) {
-                    20f * scaleFactor
+                    8f * scaleFactor
                 } else {
                     0f
                 }
@@ -232,7 +232,7 @@ internal class AnimatedSceneTextOverlay(
                 titleLines.isNotEmpty() &&
                 subtitleLines.isNotEmpty()
             ) {
-                20f * scaleFactor
+                8f * scaleFactor
             } else {
                 0f
             }
@@ -246,8 +246,8 @@ internal class AnimatedSceneTextOverlay(
         val left = horizontalMargin
         val right = width - horizontalMargin
 
-        // Freischwebende Karte, horizontal und vertikal ausgerichtet.
-        val centerY = height * 0.62f
+        // Die Karte sitzt etwas höher im Bild.
+        val centerY = height * 0.56f
         val top = centerY - panelHeight / 2f
         val bottom = centerY + panelHeight / 2f
 
@@ -292,8 +292,12 @@ internal class AnimatedSceneTextOverlay(
         }
 
         if (subtitleLines.isNotEmpty()) {
+            /*
+             * Wichtig: Hier wird nur der definierte Abstand addiert.
+             * Die zusätzliche Verschiebung um die gesamte Untertitel-
+             * Schriftgröße wurde entfernt.
+             */
             baseline += spacing
-            baseline += -subtitlePaint.fontMetrics.ascent
 
             subtitleLines.forEach { line ->
                 canvas.drawText(
