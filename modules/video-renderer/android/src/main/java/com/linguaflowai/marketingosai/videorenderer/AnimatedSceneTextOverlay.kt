@@ -7,66 +7,46 @@ import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.media3.effect.CanvasOverlay
+import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Animierte Textebene für eine einzelne Videoszene.
+ * Zentrierte, adaptive Textebene für eine Videoszene.
  *
- * Die Animation wird anhand der Szenendauer zyklisch berechnet.
- * Dadurch beginnt sie auch dann für jede Szene neu,
- * wenn Media3 fortlaufende Zeitstempel übergibt.
+ * Die Darstellung passt sich an die Helligkeit des Original-Screenshots an.
+ * Lange Texte werden automatisch umgebrochen und die Schriftgröße wird
+ * bei Bedarf reduziert.
  *
- * Das ursprüngliche Screenshot-Bild bleibt unverändert.
+ * Das Originalbild wird nicht verändert.
  */
 internal class AnimatedSceneTextOverlay(
     private val title: String,
     private val subtitle: String,
-    private val durationSeconds: Int
+    private val durationSeconds: Int,
+    private val isLightScreenshot: Boolean
 ) : CanvasOverlay(true) {
 
     private val backgroundPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(5, 9, 20)
-            alpha = 235
             style = Paint.Style.FILL
         }
 
     private val titlePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 78f
             typeface = Typeface.create(
                 "sans-serif",
                 Typeface.BOLD
             )
-            setShadowLayer(
-                3f,
-                0f,
-                2f,
-                Color.BLACK
-            )
+            textAlign = Paint.Align.CENTER
         }
 
     private val subtitlePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(235, 242, 252)
-            textSize = 48f
             typeface = Typeface.create(
                 "sans-serif",
                 Typeface.NORMAL
             )
-            setShadowLayer(
-                2f,
-                0f,
-                1f,
-                Color.BLACK
-            )
-        }
-
-    private val accentPaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(75, 151, 255)
-            style = Paint.Style.FILL
+            textAlign = Paint.Align.CENTER
         }
 
     private val durationUs =
@@ -92,30 +72,17 @@ internal class AnimatedSceneTextOverlay(
             return
         }
 
-        /*
-         * Wichtig:
-         * Der Zeitstempel wird auf die Szenendauer begrenzt.
-         * So startet die Animation bei jeder Szene erneut,
-         * auch bei fortlaufenden Zeitstempeln.
-         */
         val localTimeUs =
-            presentationTimeUs
-                .coerceAtLeast(0L) % durationUs
+            presentationTimeUs.coerceAtLeast(0L) % durationUs
 
         val fadeIn = smoothStep(
-            (localTimeUs / 450_000f)
-                .coerceIn(0f, 1f)
+            (localTimeUs / 450_000f).coerceIn(0f, 1f)
         )
-
-        val fadeOutDurationUs = 550_000L
-
-        val remainingUs =
-            durationUs - localTimeUs
 
         val fadeOut = smoothStep(
             (
-                remainingUs.toFloat() /
-                    fadeOutDurationUs.toFloat()
+                (durationUs - localTimeUs).toFloat() /
+                    550_000f
                 ).coerceIn(0f, 1f)
         )
 
@@ -124,53 +91,138 @@ internal class AnimatedSceneTextOverlay(
 
         val scaleFactor = min(
             width / 1080f,
-            height / 1350f
-        ).coerceAtLeast(0.5f)
+            height / 1920f
+        ).coerceAtLeast(0.45f)
 
-        val horizontalPadding =
-            48f * scaleFactor
+        val horizontalMargin = width * 0.075f
+        val panelWidth = width - horizontalMargin * 2f
+        val innerPadding = 42f * scaleFactor
+        val textMaxWidth = panelWidth - innerPadding * 2f
 
-        val verticalPadding =
-            34f * scaleFactor
+        val maxPanelHeight = height * 0.42f
 
-        val panelWidth =
-            width - horizontalPadding * 2f
+        val baseTitleSize = 68f * scaleFactor
+        val baseSubtitleSize = 43f * scaleFactor
 
-        val textMaxWidth =
-            panelWidth - verticalPadding * 2f
+        val titleLines: List<String>
+        val subtitleLines: List<String>
 
-        titlePaint.textSize =
-            76f * scaleFactor
+        var titleSize = baseTitleSize
+        var subtitleSize = baseSubtitleSize
 
-        subtitlePaint.textSize =
-            48f * scaleFactor
+        var titleLineHeight: Float
+        var subtitleLineHeight: Float
 
-        accentPaint.strokeWidth =
-            7f * scaleFactor
+        var contentHeight: Float
 
-        val titleLines = wrapText(
-            title,
-            titlePaint,
-            textMaxWidth,
-            2
-        )
+        /*
+         * Die Schrift wird schrittweise verkleinert, bis der gesamte
+         * Text in die verfügbare Kartenhöhe passt.
+         */
+        var attempts = 0
 
-        val subtitleLines = wrapText(
-            subtitle,
-            subtitlePaint,
-            textMaxWidth,
-            3
-        )
+        while (true) {
+            titlePaint.textSize = titleSize
+            subtitlePaint.textSize = subtitleSize
 
-        val titleLineHeight =
-            titlePaint.fontMetrics.run {
-                descent - ascent
-            } * 1.12f
+            val currentTitleLines = wrapText(
+                title,
+                titlePaint,
+                textMaxWidth,
+                8
+            )
 
-        val subtitleLineHeight =
-            subtitlePaint.fontMetrics.run {
-                descent - ascent
-            } * 1.20f
+            val currentSubtitleLines = wrapText(
+                subtitle,
+                subtitlePaint,
+                textMaxWidth,
+                12
+            )
+
+            titleLineHeight =
+                titlePaint.fontMetrics.run {
+                    descent - ascent
+                } * 1.12f
+
+            subtitleLineHeight =
+                subtitlePaint.fontMetrics.run {
+                    descent - ascent
+                } * 1.22f
+
+            val currentTitleHeight =
+                currentTitleLines.size * titleLineHeight
+
+            val currentSubtitleHeight =
+                currentSubtitleLines.size * subtitleLineHeight
+
+            val spacing =
+                if (
+                    currentTitleLines.isNotEmpty() &&
+                    currentSubtitleLines.isNotEmpty()
+                ) {
+                    20f * scaleFactor
+                } else {
+                    0f
+                }
+
+            contentHeight =
+                currentTitleHeight +
+                    currentSubtitleHeight +
+                    spacing
+
+            val requiredHeight =
+                contentHeight + innerPadding * 2f
+
+            if (
+                requiredHeight <= maxPanelHeight ||
+                attempts >= 10
+            ) {
+                titleLines = currentTitleLines
+                subtitleLines = currentSubtitleLines
+                break
+            }
+
+            titleSize *= 0.90f
+            subtitleSize *= 0.90f
+            attempts++
+        }
+
+        /*
+         * Helle Screenshots erhalten eine helle Karte mit dunkler Schrift.
+         * Dunkle Screenshots erhalten eine dunkle Karte mit heller Schrift.
+         */
+        val panelColor =
+            if (isLightScreenshot) {
+                Color.rgb(255, 255, 255)
+            } else {
+                Color.rgb(8, 15, 28)
+            }
+
+        val textColor =
+            if (isLightScreenshot) {
+                Color.rgb(18, 27, 42)
+            } else {
+                Color.rgb(255, 255, 255)
+            }
+
+        val subtitleColor =
+            if (isLightScreenshot) {
+                Color.rgb(65, 77, 94)
+            } else {
+                Color.rgb(220, 230, 243)
+            }
+
+        backgroundPaint.color = panelColor
+        backgroundPaint.alpha =
+            (238f * alpha).toInt().coerceIn(0, 255)
+
+        titlePaint.color = textColor
+        titlePaint.alpha =
+            (255f * alpha).toInt().coerceIn(0, 255)
+
+        subtitlePaint.color = subtitleColor
+        subtitlePaint.alpha =
+            (255f * alpha).toInt().coerceIn(0, 255)
 
         val titleHeight =
             titleLines.size * titleLineHeight
@@ -183,31 +235,27 @@ internal class AnimatedSceneTextOverlay(
                 titleLines.isNotEmpty() &&
                 subtitleLines.isNotEmpty()
             ) {
-                18f * scaleFactor
+                20f * scaleFactor
             } else {
                 0f
             }
 
-        val contentHeight =
-            titleHeight +
-                spacing +
-                subtitleHeight
+        contentHeight =
+            titleHeight + subtitleHeight + spacing
 
         val panelHeight =
-            contentHeight +
-                verticalPadding * 2f
+            contentHeight + innerPadding * 2f
 
-        val left = horizontalPadding
-        val right = width - horizontalPadding
+        val left = horizontalMargin
+        val right = width - horizontalMargin
 
-        val bottom =
-            height - height * 0.065f
-
-        val top =
-            bottom - panelHeight
+        // Die Karte sitzt mittig statt am unteren Bildrand festzukleben.
+        val centerY = height * 0.68f
+        val top = centerY - panelHeight / 2f
+        val bottom = centerY + panelHeight / 2f
 
         val slideOffset =
-            42f * scaleFactor * (1f - fadeIn)
+            24f * scaleFactor * (1f - fadeIn)
 
         val saveCount = canvas.save()
 
@@ -216,11 +264,6 @@ internal class AnimatedSceneTextOverlay(
             slideOffset
         )
 
-        backgroundPaint.alpha =
-            (235f * alpha)
-                .toInt()
-                .coerceIn(0, 255)
-
         canvas.drawRoundRect(
             RectF(
                 left,
@@ -228,42 +271,22 @@ internal class AnimatedSceneTextOverlay(
                 right,
                 bottom
             ),
-            28f * scaleFactor,
-            28f * scaleFactor,
+            30f * scaleFactor,
+            30f * scaleFactor,
             backgroundPaint
         )
 
-        accentPaint.alpha =
-            (255f * alpha)
-                .toInt()
-                .coerceIn(0, 255)
-
-        canvas.drawRoundRect(
-            RectF(
-                left,
-                top + 18f * scaleFactor,
-                left + 7f * scaleFactor,
-                bottom - 18f * scaleFactor
-            ),
-            4f * scaleFactor,
-            4f * scaleFactor,
-            accentPaint
-        )
-
+        /*
+         * Kein linker Akzentbalken und keine Seitenpanel-Optik.
+         * Alle Textzeilen werden horizontal zentriert gezeichnet.
+         */
         var baseline =
-            top +
-                verticalPadding -
-                titlePaint.fontMetrics.ascent
-
-        titlePaint.alpha =
-            (255f * alpha)
-                .toInt()
-                .coerceIn(0, 255)
+            top + innerPadding - titlePaint.fontMetrics.ascent
 
         titleLines.forEach { line ->
             canvas.drawText(
                 line,
-                left + verticalPadding,
+                width / 2f,
                 baseline,
                 titlePaint
             )
@@ -273,19 +296,12 @@ internal class AnimatedSceneTextOverlay(
 
         if (subtitleLines.isNotEmpty()) {
             baseline += spacing
-
-            baseline +=
-                -subtitlePaint.fontMetrics.ascent
-
-            subtitlePaint.alpha =
-                (255f * alpha)
-                    .toInt()
-                    .coerceIn(0, 255)
+            baseline += -subtitlePaint.fontMetrics.ascent
 
             subtitleLines.forEach { line ->
                 canvas.drawText(
                     line,
-                    left + verticalPadding,
+                    width / 2f,
                     baseline,
                     subtitlePaint
                 )
@@ -297,13 +313,16 @@ internal class AnimatedSceneTextOverlay(
         canvas.restoreToCount(saveCount)
     }
 
+    /**
+     * Bricht Text anhand der tatsächlichen Pixelbreite um.
+     * Auch einzelne lange Wörter werden bei Bedarf aufgeteilt.
+     */
     private fun wrapText(
         text: String,
         paint: Paint,
         maxWidth: Float,
         maxLines: Int
     ): List<String> {
-
         if (text.isBlank() || maxLines <= 0) {
             return emptyList()
         }
@@ -322,19 +341,51 @@ internal class AnimatedSceneTextOverlay(
                     "$currentLine $word"
                 }
 
-            if (
-                currentLine.isEmpty() ||
-                paint.measureText(candidate) <= maxWidth
-            ) {
+            if (paint.measureText(candidate) <= maxWidth) {
                 currentLine = candidate
-            } else {
-                lines.add(currentLine)
-                currentLine = word
+                continue
+            }
 
-                if (lines.size >= maxLines) {
-                    break
+            if (currentLine.isNotEmpty()) {
+                lines.add(currentLine)
+                currentLine = ""
+            }
+
+            if (lines.size >= maxLines) {
+                break
+            }
+
+            if (paint.measureText(word) <= maxWidth) {
+                currentLine = word
+                continue
+            }
+
+            // Sehr lange Wörter ohne Leerzeichen aufteilen.
+            var fragment = ""
+
+            for (character in word) {
+                val candidateFragment = fragment + character
+
+                if (
+                    fragment.isNotEmpty() &&
+                    paint.measureText(candidateFragment) > maxWidth
+                ) {
+                    lines.add(fragment)
+                    fragment = character.toString()
+
+                    if (lines.size >= maxLines) {
+                        break
+                    }
+                } else {
+                    fragment = candidateFragment
                 }
             }
+
+            if (lines.size >= maxLines) {
+                break
+            }
+
+            currentLine = fragment
         }
 
         if (
@@ -344,6 +395,10 @@ internal class AnimatedSceneTextOverlay(
             lines.add(currentLine)
         }
 
+        /*
+         * Falls die maximale Zeilenzahl erreicht ist, wird das Ende
+         * mit Auslassungspunkten gekennzeichnet.
+         */
         if (
             lines.size == maxLines &&
             lines.isNotEmpty()
