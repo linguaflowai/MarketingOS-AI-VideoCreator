@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
@@ -106,7 +107,7 @@ class VideoRendererModule : Module() {
             )
         }
 
-        // Neue Mehrbild-Funktion mit animierten Textkarten.
+        // Bisherige Mehrbild-Funktion mit animierten Textkarten bleibt erhalten.
         AsyncFunction("createVideoFromImagesWithText") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
@@ -132,6 +133,38 @@ class VideoRendererModule : Module() {
             )
         }
 
+        // Neue Funktion: animierte Szenen plus vier Sekunden Banner-Endkarte.
+        AsyncFunction("createVideoFromImagesWithTextAndBanner") Coroutine {
+            imageUris: List<String>,
+            secondsPerImage: Int,
+            format: String,
+            titles: List<String>,
+            subtitles: List<String>,
+            bannerUri: String ->
+
+            require(titles.size == imageUris.size) {
+                "Die Anzahl der Überschriften passt nicht zur Bildanzahl."
+            }
+
+            require(subtitles.size == imageUris.size) {
+                "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
+
+            require(bannerUri.isNotBlank()) {
+                "Die Banner-Adresse fehlt."
+            }
+
+            createMultiImageVideo(
+                imageUris = imageUris,
+                secondsPerImage = secondsPerImage,
+                format = format,
+                titles = titles,
+                subtitles = subtitles,
+                withText = true,
+                bannerUri = bannerUri
+            )
+        }
+
         // Export in den Android-Downloads-Ordner.
         AsyncFunction("saveVideoToDownloads") Coroutine {
             videoPath: String ->
@@ -152,6 +185,7 @@ class VideoRendererModule : Module() {
     /**
      * Gemeinsame Verarbeitung für Mehrbild-Videos.
      * Die Reihenfolge der Bilder bleibt unverändert.
+     * Ein optionales Banner wird als letztes Element angehängt.
      */
     private suspend fun createMultiImageVideo(
         imageUris: List<String>,
@@ -159,7 +193,8 @@ class VideoRendererModule : Module() {
         format: String,
         titles: List<String>,
         subtitles: List<String>,
-        withText: Boolean
+        withText: Boolean,
+        bannerUri: String? = null
     ): String {
 
         require(imageUris.isNotEmpty()) {
@@ -176,6 +211,16 @@ class VideoRendererModule : Module() {
 
         require(secondsPerImage in 2..15) {
             "Die Anzeigedauer muss zwischen 2 und 15 Sekunden liegen."
+        }
+
+        if (withText) {
+            require(titles.size == imageUris.size) {
+                "Die Anzahl der Überschriften passt nicht zur Bildanzahl."
+            }
+
+            require(subtitles.size == imageUris.size) {
+                "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
         }
 
         val context = appContext.reactContext
@@ -213,7 +258,7 @@ class VideoRendererModule : Module() {
                 sceneIndex = index
             )
 
-            val videoEffects = mutableListOf<androidx.media3.common.Effect>(
+            val videoEffects = mutableListOf<Effect>(
                 presentation,
                 cameraEffect
             )
@@ -241,9 +286,33 @@ class VideoRendererModule : Module() {
                 .build()
         }
 
+        // Die Banner-Endkarte wird nach allen Screenshots angehängt.
+        val sequenceItems = editedItems.toMutableList()
+
+        if (!bannerUri.isNullOrBlank()) {
+            val bannerMediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(bannerUri))
+                .setImageDurationMs(4_000L)
+                .build()
+
+            val bannerEffects = Effects(
+                emptyList(),
+                listOf(presentation)
+            )
+
+            val editedBanner = EditedMediaItem.Builder(
+                bannerMediaItem
+            )
+                .setFrameRate(30)
+                .setEffects(bannerEffects)
+                .build()
+
+            sequenceItems.add(editedBanner)
+        }
+
         val videoSequence =
             EditedMediaItemSequence.withAudioAndVideoFrom(
-                editedItems
+                sequenceItems
             )
 
         val composition = Composition.Builder(
@@ -252,8 +321,7 @@ class VideoRendererModule : Module() {
 
         return exportComposition(context, composition)
     }
-
-    /**
+        /**
      * Wechselt zwischen acht unterschiedlichen Kamerabewegungen.
      */
     private fun createCameraMovement(
@@ -366,7 +434,7 @@ class VideoRendererModule : Module() {
         val startY: Float,
         val endY: Float
     )
-    
+
     private suspend fun exportComposition(
         context: android.content.Context,
         composition: Composition
