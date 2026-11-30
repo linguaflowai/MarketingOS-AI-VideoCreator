@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useColors } from '../theme/ThemeContext';
 import * as FileSystem from 'expo-file-system/legacy';
 
 import {
@@ -184,6 +185,8 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
 }
 
 export default function VideoRendererTestScreen({ onBack }) {
+  const C = useColors();
+  const styles = createStyles(C);
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
   const [selectedImages, setSelectedImages] = useState([]);
@@ -415,7 +418,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     if (existingIndex !== -1) {
       setSelectedImages(previous =>
         previous.filter(item => item.uri !== entry.uri)
-      );
+                 );
 
       setSceneTexts(previous =>
         previous.filter((_, index) => index !== existingIndex)
@@ -844,8 +847,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
   async function createSingleImageTest() {
     if (selectedImages.length === 0) {
-      Alert.alert(
-        'Kein Screenshot',
+      Alert.alert(             'Kein Screenshot',
         'Bitte wähle zuerst einen Screenshot aus.'
       );
       return;
@@ -1066,7 +1068,7 @@ export default function VideoRendererTestScreen({ onBack }) {
           {bannerLoading && (
             <ActivityIndicator
               style={styles.loader}
-              color="#65A9FF"
+              color={C.accent}
             />
           )}
 
@@ -1135,7 +1137,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             }}
             keyboardType="number-pad"
             placeholder="4"
-            placeholderTextColor="#8993A4"
+            placeholderTextColor={C.textMuted}
           />
 
           <Text style={styles.durationInfo}>
@@ -1167,7 +1169,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             }
           >
             {analyzingAI ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={C.isDark ? C.background : C.text} />
             ) : (
               <Text style={styles.primaryButtonText}>
                 Screenshots mit Gemini analysieren
@@ -1200,7 +1202,7 @@ export default function VideoRendererTestScreen({ onBack }) {
                   updateSceneText(index, 'title', value)
                 }
                 placeholder="Überschrift"
-                placeholderTextColor="#8993A4"
+                placeholderTextColor={C.textMuted}
               />
 
               <Text style={styles.fieldLabel}>
@@ -1213,7 +1215,7 @@ export default function VideoRendererTestScreen({ onBack }) {
                   updateSceneText(index, 'subtitle', value)
                 }
                 placeholder="Untertitel"
-                placeholderTextColor="#8993A4"
+                placeholderTextColor={C.textMuted}
                 multiline
               />
             </View>
@@ -1230,7 +1232,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             disabled={creating || selectedImages.length === 0}
           >
             {creating ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={C.isDark ? C.background : C.text} />
             ) : (
               <Text style={styles.primaryButtonText}>
                 Video mit KI-Text und Banner erstellen
@@ -1244,7 +1246,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Video mit KI-Text ohne Banner
+              Video mit KI-Text ohne Banner 
             </Text>
           </TouchableOpacity>
 
@@ -1272,7 +1274,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             <View style={styles.progressContainer}>
               <ActivityIndicator
                 size="large"
-                color="#65A9FF"
+                color={C.accent}
               />
               <Text style={styles.helperText}>
                 Das Video wird auf deinem Android-Gerät gerendert.
@@ -1296,7 +1298,7 @@ export default function VideoRendererTestScreen({ onBack }) {
                 disabled={saving}
               >
                 {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={C.isDark ? C.background : C.text} />
                 ) : (
                   <Text style={styles.primaryButtonText}>
                     Video in Android-Downloads speichern
@@ -1324,14 +1326,14 @@ export default function VideoRendererTestScreen({ onBack }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = C => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#080E1B',
+    backgroundColor: C.background,
   },
   container: {
     flex: 1,
-    backgroundColor: '#080E1B',
+    backgroundColor: C.background,
   },
   content: {
     padding: 16,
@@ -1345,54 +1347,54 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 10,
-    backgroundColor: '#17243A',
+    backgroundColor: C.card,
     marginBottom: 14,
   },
   backButtonText: {
-    color: '#BBD7FF',
+    color: C.accentText,
     fontSize: 14,
     fontWeight: '600',
   },
   heading: {
-    color: '#FFFFFF',
+    color: C.text,
     fontSize: 24,
     fontWeight: '800',
     marginBottom: 7,
   },
   description: {
-    color: '#AAB8CC',
+    color: C.textMuted,
     fontSize: 14,
     lineHeight: 21,
   },
   card: {
-    backgroundColor: '#111C2E',
-    borderColor: '#263650',
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
     borderWidth: 1,
     borderRadius: 16,
     padding: 15,
     marginBottom: 14,
   },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: C.text,
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 12,
   },
   helperText: {
-    color: '#AAB8CC',
+    color: C.textMuted,
     fontSize: 13,
     lineHeight: 19,
     marginBottom: 12,
   },
   folderInfo: {
-    color: '#BBD7FF',
+    color: C.accentText,
     fontSize: 13,
     marginTop: 10,
     marginBottom: 6,
   },
   primaryButton: {
     minHeight: 48,
-    backgroundColor: '#2563EB',
+    backgroundColor: C.accent,
     borderRadius: 11,
     paddingVertical: 13,
     paddingHorizontal: 15,
@@ -1401,15 +1403,15 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: C.isDark ? C.background : C.text,
     fontSize: 14,
     fontWeight: '700',
     textAlign: 'center',
   },
   secondaryButton: {
     minHeight: 44,
-    backgroundColor: '#1A2B45',
-    borderColor: '#385477',
+    backgroundColor: C.accentSoft,
+    borderColor: C.accent,
     borderWidth: 1,
     borderRadius: 11,
     paddingVertical: 11,
@@ -1419,7 +1421,7 @@ const styles = StyleSheet.create({
     marginTop: 9,
   },
   secondaryButtonText: {
-    color: '#D5E5FF',
+    color: C.accentText,
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -1429,17 +1431,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#17243A',
+    backgroundColor: C.card,
     borderWidth: 1,
-    borderColor: '#263650',
+    borderColor: C.cardBorder,
     borderRadius: 10,
     paddingHorizontal: 11,
     paddingVertical: 9,
     marginTop: 7,
   },
   fileRowSelected: {
-    borderColor: '#60A5FA',
-    backgroundColor: '#1D3558',
+    borderColor: C.accent,
+    backgroundColor: C.accentSoft,
   },
   fileRowContent: {
     flex: 1,
@@ -1448,24 +1450,24 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fileIcon: {
-    color: '#8EBEFF',
+    color: C.accentText,
     fontSize: 11,
     fontWeight: '700',
     width: 38,
   },
   fileName: {
     flex: 1,
-    color: '#E5EDF8',
+    color: C.text,
     fontSize: 13,
   },
   selectionNumber: {
-    color: '#FFFFFF',
+    color: C.text,
     fontSize: 14,
     fontWeight: '800',
     marginLeft: 10,
   },
   selectionInfo: {
-    color: '#BBD7FF',
+    color: C.accentText,
     fontSize: 13,
     fontWeight: '700',
     marginTop: 12,
@@ -1475,31 +1477,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: '#2A3A54',
+    borderColor: C.cardBorder,
     borderRadius: 11,
     padding: 12,
     marginTop: 8,
-    backgroundColor: '#17243A',
+    backgroundColor: C.card,
   },
   optionSelected: {
-    borderColor: '#60A5FA',
-    backgroundColor: '#1D3558',
+    borderColor: C.accent,
+    backgroundColor: C.accentSoft,
   },
   optionTextContainer: {
     flex: 1,
   },
   optionTitle: {
-    color: '#FFFFFF',
+    color: C.text,
     fontSize: 14,
     fontWeight: '700',
   },
   optionDescription: {
-    color: '#AAB8CC',
+    color: C.textMuted,
     fontSize: 12,
     marginTop: 4,
   },
   checkmark: {
-    color: '#93C5FD',
+    color: C.accentText,
     fontSize: 11,
     fontWeight: '700',
     marginLeft: 8,
@@ -1507,10 +1509,10 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 46,
     borderWidth: 1,
-    borderColor: '#354761',
+    borderColor: C.cardBorder,
     borderRadius: 10,
-    backgroundColor: '#0B1423',
-    color: '#FFFFFF',
+    backgroundColor: C.card,
+    color: C.text,
     fontSize: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1521,26 +1523,26 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   durationInfo: {
-    color: '#C6D8F2',
+    color: C.textMuted,
     fontSize: 13,
     marginTop: 8,
   },
   sceneCard: {
-    backgroundColor: '#17243A',
+    backgroundColor: C.card,
     borderWidth: 1,
-    borderColor: '#2A3A54',
+    borderColor: C.cardBorder,
     borderRadius: 12,
     padding: 12,
     marginTop: 12,
   },
   sceneHeading: {
-    color: '#93C5FD',
+    color: C.accentText,
     fontSize: 14,
     fontWeight: '700',
     marginBottom: 8,
   },
   fieldLabel: {
-    color: '#C6D8F2',
+    color: C.textMuted,
     fontSize: 12,
     fontWeight: '600',
     marginTop: 8,
@@ -1554,18 +1556,18 @@ const styles = StyleSheet.create({
   },
   resultBox: {
     borderTopWidth: 1,
-    borderTopColor: '#354761',
+    borderTopColor: C.cardBorder,
     marginTop: 16,
     paddingTop: 14,
   },
   successText: {
-    color: '#86EFAC',
+    color: C.accent,
     fontSize: 13,
     fontWeight: '700',
     marginTop: 8,
   },
   pathText: {
-    color: '#AAB8CC',
+    color: C.textMuted,
     fontSize: 11,
     lineHeight: 17,
     marginTop: 7,
@@ -1576,7 +1578,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   footerText: {
-    color: '#8291A8',
+    color: C.textMuted,
     fontSize: 12,
     lineHeight: 18,
     textAlign: 'center',
