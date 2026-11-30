@@ -765,7 +765,7 @@ async function getApprovedGroqModels(
    * beweist keine kostenlose Nutzung.
    */
 
-  return (policy.groq ?? [])
+  return (policy.groq ?? [hi])
     .filter(isApprovedModel)
     .map((model) => model.id)
     .filter((id) => availableIds.has(id));
@@ -1518,51 +1518,65 @@ function buildScreenshotAnalysisPrompt(
   language: string,
   imageCount: number,
 ): string {
-  const selectedLanguage =
-    language && language.trim()
-      ? language.trim()
-      : 'die Sprache der sichtbaren App-Oberfläche';
+  // Der Ordnername und die Gerätesprache dürfen
+  // die Erkennung der Screenshot-Sprache nicht beeinflussen.
+  void language;
 
   return `
 Du bist ein professioneller Marketing- und Video-Creator.
 
-Analysiere alle ${imageCount} angehängten Screenshots
+Analysiere alle ${imageCount} angehängten Original-Screenshots
 einer mobilen App.
 
-WICHTIG:
+SEHR WICHTIG – SPRACHERKENNUNG:
+
+1. Untersuche zuerst ausschließlich die tatsächlich sichtbaren
+   Texte innerhalb der angehängten Bilder.
+2. Erkenne daraus selbstständig die vorherrschende Sprache
+   der App-Oberfläche.
+3. Verwende genau diese erkannte Sprache für ALLE Titel
+   und Untertitel des Videos.
+4. Wenn die sichtbare App-Oberfläche Englisch ist,
+   müssen sämtliche Videotexte auf Englisch sein.
+5. Übersetze englische App-Inhalte NICHT ins Deutsche.
+6. Ignoriere vollständig:
+   - die Sprache des Smartphones
+   - die Sprache dieser Anweisung
+   - den Namen des Screenshot-Ordners
+   - den Namen der App
+   - externe OCR- oder Übersetzungstexte
+7. Entscheidend sind ausschließlich die Originalbilder.
+8. Bei mehreren Sprachen verwende die Sprache,
+   die auf der App-Oberfläche überwiegt.
+
+INHALT:
+
 - Die Reihenfolge der Bilder ist verbindlich.
 - Bild 1 entspricht Szene 1, Bild 2 Szene 2 usw.
 - Analysiere den tatsächlichen sichtbaren Bildinhalt.
-- Erfinde keine Funktionen, die nicht erkennbar sind.
-- Erhalte die tatsächlichen Produkt- und Funktionsnamen.
+- Erfinde keine Funktionen.
+- Erhalte Produkt- und Funktionsnamen.
 - Beschreibe die App professionell und werbewirksam.
 - Erzeuge für jedes Bild einen eigenen Titel und Untertitel.
-- Die Texte müssen zur jeweiligen Screenshot-Szene passen.
-- Die Sprache der Texte ist: ${selectedLanguage}.
-- Verwende keine englischen Texte, wenn eine andere
-  Sprache vorgegeben wurde.
-- Die Titel sollen kurz und aufmerksamkeitsstark sein.
-- Die Untertitel sollen den sichtbaren Nutzen erklären.
-- Die Texte müssen für ein vertikales Social-Media-Video
-  geeignet sein.
+- Titel kurz und aufmerksamkeitsstark.
+- Untertitel erklären den sichtbaren Nutzen.
 - Keine Emojis.
 - Keine zusätzlichen Erklärungen außerhalb des JSON.
 
-Antworte ausschließlich mit einem gültigen JSON-Objekt
-in diesem Format:
+Antworte ausschließlich mit gültigem JSON:
 
 {
   "scenes": [
     {
       "index": 1,
-      "title": "Kurzer Szenentitel",
-      "subtitle": "Passender erklärender Untertitel"
+      "title": "Title in detected screenshot language",
+      "subtitle": "Subtitle in detected screenshot language"
     }
   ]
 }
 
 Erzeuge genau ${imageCount} Szenen.
-Die Indizes müssen bei 1 beginnen und fortlaufend sein.
+Die Indizes beginnen bei 1 und laufen fortlaufend.
 Gib keine Markdown-Codeblöcke aus.
 `.trim();
 }
