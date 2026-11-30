@@ -3,13 +3,12 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 
@@ -43,23 +42,24 @@ const BANNER_DURATION_SECONDS = 4;
 const VIDEO_FORMATS = [
   {
     id: 'portrait',
-    title: '9:16 Hochformat',
+    label: '9:16 Hochformat',
     description: 'TikTok, Instagram Reels und YouTube Shorts',
     resolution: '1080 × 1920',
   },
   {
     id: 'landscape',
-    title: '16:9 Querformat',
+    label: '16:9 Querformat',
     description: 'YouTube Standardvideos',
     resolution: '1920 × 1080',
   },
   {
     id: 'feed',
-    title: '4:5 Feed',
+    label: '4:5 Feed',
     description: 'Instagram Feed',
     resolution: '1080 × 1350',
   },
 ];
+
 function getName(uri) {
   try {
     const decoded = decodeURIComponent(uri);
@@ -175,6 +175,7 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
     };
   });
 }
+
 export default function VideoRendererTestScreen({ onBack }) {
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -198,9 +199,6 @@ export default function VideoRendererTestScreen({ onBack }) {
   const [outputPath, setOutputPath] = useState('');
   const [savedPath, setSavedPath] = useState('');
 
-  const currentFolder =
-    folderStack[folderStack.length - 1];
-
   const baseDuration =
     selectedImages.length * (Number(duration) || 0);
 
@@ -209,19 +207,6 @@ export default function VideoRendererTestScreen({ onBack }) {
     (bannerUri ? BANNER_DURATION_SECONDS : 0);
 
   function getScreenshotLanguage() {
-    const languageFolders = folderStack
-      .slice(1)
-      .map(folder => folder.name)
-      .filter(Boolean);
-
-    if (languageFolders.length > 0) {
-      return languageFolders.join(' / ');
-    }
-
-    return 'Sprache der Screenshots automatisch erkennen';
-  }
-
-    function getScreenshotLanguage() {
     const languageFolder = getScreenshotLanguageFolder();
 
     return languageFolder ||
@@ -235,7 +220,8 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     return folderStack[1]?.name || '';
   }
-    async function readFolderEntries(uri) {
+
+  async function readFolderEntries(uri) {
     const fileUris = await SAF.readDirectoryAsync(uri);
 
     const results = await Promise.all(
@@ -313,7 +299,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     }
   }
 
-    async function chooseRootFolder() {
+  async function chooseRootFolder() {
     if (Platform.OS !== 'android') {
       Alert.alert(
         'Nicht verfügbar',
@@ -404,7 +390,8 @@ export default function VideoRendererTestScreen({ onBack }) {
       setLoading(false);
     }
   }
-    function toggleImage(entry) {
+
+  function toggleImage(entry) {
     setOutputPath('');
     setSavedPath('');
     setBannerUri('');
@@ -513,10 +500,6 @@ export default function VideoRendererTestScreen({ onBack }) {
       const languageName = getScreenshotLanguageFolder();
 
       if (!languageName) {
-        Alert.alert(
-          'Sprache nicht erkannt',
-          'Bitte öffne zuerst den Sprachordner deiner Screenshots.'
-        );
         return null;
       }
 
@@ -614,7 +597,54 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     return null;
   }
-    async function createTextAnimatedVideo() {
+
+  async function analyzeScreenshotsWithAI() {
+    if (selectedImages.length === 0) {
+      Alert.alert(
+        'Keine Screenshots',
+        'Bitte wähle zuerst deine Screenshots aus.'
+      );
+      return;
+    }
+
+    setAnalyzingAI(true);
+
+    try {
+      const result = await analyzeScreenshotsWithGemini({
+        imageUris: selectedImages.map(item => item.uri),
+        language: getScreenshotLanguage(),
+        maxOutputTokens: 3000,
+      });
+
+      const responseText =
+        typeof result === 'string'
+          ? result
+          : result?.text || '';
+
+      const parsed = parseGeminiSceneResponse(
+        responseText,
+        selectedImages.length
+      );
+
+      setSceneTexts(parsed);
+      setOutputPath('');
+      setSavedPath('');
+
+      Alert.alert(
+        'KI-Analyse abgeschlossen',
+        'Die Szenentitel und Untertitel wurden für deine Screenshots erstellt.'
+      );
+    } catch (error) {
+      Alert.alert(
+        'KI-Analyse fehlgeschlagen',
+        error?.message || 'Die Screenshots konnten nicht analysiert werden.'
+      );
+    } finally {
+      setAnalyzingAI(false);
+    }
+  }
+
+  async function createTextAnimatedVideo() {
     if (!validateVideoSettings()) return;
 
     if (sceneTexts.length !== selectedImages.length) {
@@ -730,60 +760,6 @@ export default function VideoRendererTestScreen({ onBack }) {
       setCreating(false);
     }
   }
-    async function analyzeScreenshotsWithAI() {
-    if (selectedImages.length === 0) {
-      Alert.alert(
-        'Keine Screenshots',
-        'Bitte wähle zuerst deine Screenshots aus.'
-      );
-      return;
-    }
-
-    setAnalyzingAI(true);
-
-    try {
-      const { analyzeScreenshotsWithGemini } =
-        await import('../services/ai/aiClients');
-
-      const result = await analyzeScreenshotsWithGemini({
-        imageUris: selectedImages.map(item => item.uri),
-        language: getScreenshotLanguage(),
-        maxOutputTokens: 3000,
-      });
-
-      const responseText =
-        typeof result === 'string'
-          ? result
-          : result?.text || '';
-
-      const parsed = parseGeminiSceneResponse(
-        responseText,
-        selectedImages.length
-      );
-
-      if (!parsed || parsed.length === 0) {
-        throw new Error(
-          'Die KI-Antwort konnte nicht als Szenenplan gelesen werden.'
-        );
-      }
-
-      setSceneTexts(parsed);
-      setOutputPath('');
-      setSavedPath('');
-
-      Alert.alert(
-        'KI-Analyse abgeschlossen',
-        'Die Szenentitel und Untertitel wurden für deine Screenshots erstellt.'
-      );
-    } catch (error) {
-      Alert.alert(
-        'KI-Analyse fehlgeschlagen',
-        error?.message || 'Die Screenshots konnten nicht analysiert werden.'
-      );
-    } finally {
-      setAnalyzingAI(false);
-    }
-  }
 
   async function createVideoWithoutText() {
     if (!validateVideoSettings()) return;
@@ -882,7 +858,11 @@ export default function VideoRendererTestScreen({ onBack }) {
   }
     return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
@@ -891,630 +871,650 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Text style={styles.backButtonText}>Zurück</Text>
           </TouchableOpacity>
 
-          <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>
-              Video-Renderer
-            </Text>
-            <Text style={styles.headerSubtitle}>
-              Aus Screenshots ein Video erstellen
-            </Text>
-          </View>
+          <Text style={styles.heading}>
+            Video-Renderer testen
+          </Text>
+          <Text style={styles.description}>
+            Erstelle dynamische Marketingvideos aus deinen App-Screenshots.
+          </Text>
         </View>
 
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              1. Screenshot-Ordner
-            </Text>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            1. Screenshot-Sprache auswählen
+          </Text>
 
-            <Text style={styles.description}>
-              Wähle den Hauptordner mit deinen Sprachordnern aus.
-              Öffne anschließend den gewünschten Sprachordner.
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={chooseRootFolder}
+            disabled={loading || creating}
+          >
+            <Text style={styles.primaryButtonText}>
+              Screenshot-Hauptordner auswählen
             </Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={chooseRootFolder}
-              disabled={loading}
-            >
-              <Text style={styles.primaryButtonText}>
-                Screenshot-Hauptordner auswählen
+          {folderStack.length > 0 && (
+            <>
+              <Text style={styles.folderInfo}>
+                Ordner: {folderStack.map(item => item.name).join(' / ')}
               </Text>
-            </TouchableOpacity>
 
-            {folderStack.length > 0 && (
-              <>
-                <Text style={styles.folderPath}>
-                  {folderStack.map(item => item.name).join(' / ')}
-                </Text>
-
-                {folderStack.length > 1 && (
-                  <TouchableOpacity
-                    style={styles.secondaryButton}
-                    onPress={goBackFolder}
-                  >
-                    <Text style={styles.secondaryButtonText}>
-                      Übergeordneten Ordner öffnen
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </>
-            )}
-
-            <Text style={styles.infoText}>
-              Screenshot-Sprache: {getScreenshotLanguage()}
-            </Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              2. Screenshots auswählen
-            </Text>
-
-            <Text style={styles.description}>
-              Tippe die Bilder in der gewünschten Reihenfolge an.
-              Diese Reihenfolge wird später im Video verwendet.
-            </Text>
-
-            <Text style={styles.counter}>
-              {selectedImages.length} von 8 Screenshots ausgewählt
-            </Text>
-
-            {loading && (
-              <ActivityIndicator
-                size="large"
-                color="#6C8CFF"
-                style={styles.loader}
-              />
-            )}
-
-            {!loading && folderStack.length === 0 && (
-              <Text style={styles.emptyText}>
-                Bitte wähle zuerst deinen Screenshot-Hauptordner aus.
-              </Text>
-            )}
-
-            {!loading && folderStack.length > 0 && entries.length === 0 && (
-              <Text style={styles.emptyText}>
-                In diesem Ordner wurden keine Unterordner oder unterstützten Bilder gefunden.
-              </Text>
-            )}
-
-            {entries.map(entry => {
-              const selectedIndex = selectedImages.findIndex(
-                item => item.uri === entry.uri
-              );
-
-              return (
+              {folderStack.length > 1 && (
                 <TouchableOpacity
-                  key={entry.uri}
-                  style={[
-                    styles.fileRow,
-                    selectedIndex !== -1 && styles.fileRowSelected,
-                  ]}
-                  onPress={() =>
-                    entry.isDirectory
-                      ? openFolder(entry)
-                      : toggleImage(entry)
-                  }
+                  style={styles.secondaryButton}
+                  onPress={goBackFolder}
                 >
+                  <Text style={styles.secondaryButtonText}>
+                    Eine Ordnerebene zurück
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <Text style={styles.helperText}>
+                Öffne den Sprachordner und wähle deine Screenshots durch Antippen
+                in der gewünschten Reihenfolge aus.
+              </Text>
+            </>
+          )}
+
+          {entries.map((entry, index) => {
+            const isSelected = selectedImages.some(
+              image => image.uri === entry.uri
+            );
+
+            const selectedIndex = selectedImages.findIndex(
+              image => image.uri === entry.uri
+            );
+
+            return (
+              <TouchableOpacity
+                key={`${entry.uri}-${index}`}
+                style={[
+                  styles.fileRow,
+                  isSelected && styles.fileRowSelected,
+                ]}
+                onPress={() => {
+                  if (entry.isDirectory) {
+                    openFolder(entry);
+                  } else {
+                    toggleImage(entry);
+                  }
+                }}
+              >
+                <View style={styles.fileRowContent}>
                   <Text style={styles.fileIcon}>
                     {entry.isDirectory ? 'Ordner' : 'Bild'}
                   </Text>
-
-                  <Text
-                    style={styles.fileName}
-                    numberOfLines={2}
-                  >
+                  <Text style={styles.fileName} numberOfLines={2}>
                     {entry.name}
                   </Text>
+                </View>
 
-                  <Text style={styles.fileAction}>
-                    {entry.isDirectory
-                      ? 'Öffnen'
-                      : selectedIndex !== -1
-                        ? `Nr. ${selectedIndex + 1}`
-                        : 'Auswählen'}
+                {isSelected && (
+                  <Text style={styles.selectionNumber}>
+                    {selectedIndex + 1}
                   </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              3. Banner-Endkarte
-            </Text>
+          <Text style={styles.selectionInfo}>
+            Ausgewählt: {selectedImages.length} / 8 Screenshots
+          </Text>
 
-            <Text style={styles.description}>
-              Wähle den separaten Banner-Hauptordner aus.
-              Die App sucht automatisch nach dem Unterordner,
-              der zur Sprache deiner Screenshots passt.
-            </Text>
-
+          {selectedImages.length > 0 && (
             <TouchableOpacity
               style={styles.secondaryButton}
-              onPress={chooseBannerRootFolder}
+              onPress={() => {
+                setSelectedImages([]);
+                setSceneTexts([]);
+                setOutputPath('');
+                setSavedPath('');
+              }}
             >
               <Text style={styles.secondaryButtonText}>
-                Banner-Hauptordner auswählen
+                Auswahl zurücksetzen
               </Text>
             </TouchableOpacity>
+          )}
+        </View>
 
-            {bannerRootName ? (
-              <Text style={styles.infoText}>
-                {bannerRootName}
-              </Text>
-            ) : (
-              <Text style={styles.emptyText}>
-                Noch kein Banner-Hauptordner ausgewählt.
-              </Text>
-            )}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            2. Passendes Sprachbanner
+          </Text>
 
-            {bannerLoading && (
-              <ActivityIndicator
-                size="small"
-                color="#6C8CFF"
-              />
-            )}
+          <Text style={styles.helperText}>
+            Der Renderer sucht im ausgewählten Banner-Hauptordner automatisch
+            nach einem Unterordner mit demselben Sprachnamen wie deine Screenshots.
+            Das Banner wird als vier Sekunden lange Endkarte angehängt.
+          </Text>
 
-            {bannerName ? (
-              <Text style={styles.successText}>
-                Passender Banner gefunden: {bannerName}
-              </Text>
-            ) : null}
-
-            <Text style={styles.infoText}>
-              Die Endkarte wird vier Sekunden lang am Ende des Videos angezeigt.
-              Fehlt ein passender Banner, kannst du das Video ohne Endkarte erstellen.
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={chooseBannerRootFolder}
+            disabled={bannerLoading || creating}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Banner-Hauptordner auswählen
             </Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              4. Videoformat und Dauer
+          {bannerRootName ? (
+            <Text style={styles.folderInfo}>
+              Banner-Ordner: {bannerRootName}
             </Text>
+          ) : null}
 
-            <Text style={styles.description}>
-              Wähle das gewünschte Ausgabeformat.
-            </Text>
-
-            <View style={styles.formatList}>
-              {VIDEO_FORMATS.map(item => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.formatButton,
-                    format === item.id && styles.formatButtonSelected,
-                  ]}
-                  onPress={() => selectFormat(item.id)}
-                >
-                  <Text
-                    style={[
-                      styles.formatButtonText,
-                      format === item.id && styles.formatButtonTextSelected,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.inputLabel}>
-              Sekunden pro Screenshot
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={duration}
-              onChangeText={setDuration}
-              keyboardType="number-pad"
-              placeholder="4"
-              placeholderTextColor="#8B95A7"
+          {bannerLoading && (
+            <ActivityIndicator
+              style={styles.loader}
+              color="#65A9FF"
             />
+          )}
 
-            <Text style={styles.infoText}>
-              Geschätzte Videodauer: {baseDuration} Sekunden
-              {bannerUri
-                ? ` + ${BANNER_DURATION_SECONDS} Sekunden Endkarte`
-                : ''}
-              {' = '}
-              {totalDuration} Sekunden
+          {bannerName ? (
+            <Text style={styles.successText}>
+              Passendes Banner gefunden: {bannerName}
             </Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              5. KI-Szenenplan
+          ) : (
+            <Text style={styles.helperText}>
+              Noch kein passendes Banner gefunden. Die Suche erfolgt beim
+              Erstellen des Videos.
             </Text>
+          )}
+        </View>
 
-            <Text style={styles.description}>
-              Gemini analysiert deine ausgewählten Screenshots und erstellt
-              passende Überschriften und Untertitel in der Sprache der Screenshots.
-            </Text>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            3. Videoformat
+          </Text>
 
+          {VIDEO_FORMATS.map(item => (
             <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={analyzeScreenshotsWithAI}
-              disabled={analyzingAI || selectedImages.length === 0}
+              key={item.id}
+              style={[
+                styles.optionRow,
+                format === item.id && styles.optionSelected,
+              ]}
+              onPress={() => selectFormat(item.id)}
             >
-              {analyzingAI ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  Screenshots mit KI analysieren
+              <View style={styles.optionTextContainer}>
+                <Text style={styles.optionTitle}>
+                  {item.label}
                 </Text>
+                <Text style={styles.optionDescription}>
+                  {item.description} · {item.resolution}
+                </Text>
+              </View>
+
+              {format === item.id && (
+                <Text style={styles.checkmark}>Ausgewählt</Text>
               )}
             </TouchableOpacity>
+          ))}
+        </View>
 
-            {sceneTexts.map((scene, index) => (
-              <View
-                key={`scene-${index}`}
-                style={styles.sceneEditor}
-              >
-                <Text style={styles.sceneTitle}>
-                  Szene {index + 1}
-                </Text>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            4. Szenendauer
+          </Text>
 
-                <TextInput
-                  style={styles.input}
-                  value={scene.title}
-                  onChangeText={value =>
-                    updateSceneText(index, 'title', value)
-                  }
-                  placeholder="Überschrift"
-                  placeholderTextColor="#8B95A7"
-                />
+          <Text style={styles.helperText}>
+            Sekunden pro Screenshot. Acht Screenshots mit vier Sekunden
+            ergeben bereits 32 Sekunden Videolänge.
+          </Text>
 
-                <TextInput
-                  style={[styles.input, styles.subtitleInput]}
-                  value={scene.subtitle}
-                  onChangeText={value =>
-                    updateSceneText(index, 'subtitle', value)
-                  }
-                  placeholder="Untertitel"
-                  placeholderTextColor="#8B95A7"
-                  multiline
-                />
-              </View>
-            ))}
-          </View>
+          <TextInput
+            style={styles.input}
+            value={String(duration)}
+            onChangeText={value => {
+              const parsed = Number.parseInt(value, 10);
+              if (Number.isFinite(parsed)) {
+                setDuration(parsed);
+              } else if (value === '') {
+                setDuration(0);
+              }
+            }}
+            keyboardType="number-pad"
+            placeholder="4"
+            placeholderTextColor="#8993A4"
+          />
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              6. Video erstellen
-            </Text>
+          <Text style={styles.durationInfo}>
+            Hauptvideo: {baseDuration} Sekunden
+          </Text>
+          <Text style={styles.durationInfo}>
+            Mit Banner-Endkarte: {totalDuration} Sekunden
+          </Text>
+        </View>
 
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={createTextAnimatedVideoWithBanner}
-              disabled={creating || selectedImages.length === 0}
-            >
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            5. KI-Szenentexte erstellen
+          </Text>
+
+          <Text style={styles.helperText}>
+            Gemini analysiert die ausgewählten Screenshots und erstellt
+            passende Überschriften und Untertitel in der Sprache der Screenshots.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={analyzeScreenshotsWithAI}
+            disabled={
+              analyzingAI ||
+              creating ||
+              selectedImages.length === 0
+            }
+          >
+            {analyzingAI ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
               <Text style={styles.primaryButtonText}>
-                Video mit Texten und Banner erstellen
+                Screenshots mit Gemini analysieren
               </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={createTextAnimatedVideo}
-              disabled={creating || selectedImages.length === 0}
-            >
-              <Text style={styles.secondaryButtonText}>
-                Video nur mit animierten Texten erstellen
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={createVideoWithoutText}
-              disabled={creating || selectedImages.length === 0}
-            >
-              <Text style={styles.secondaryButtonText}>
-                Video ohne Szenentexte erstellen
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={createSingleImageTest}
-              disabled={creating || selectedImages.length === 0}
-            >
-              <Text style={styles.secondaryButtonText}>
-                Einzelbild-Testvideo erstellen
-              </Text>
-            </TouchableOpacity>
-
-            {creating && (
-              <View style={styles.progressContainer}>
-                <ActivityIndicator
-                  size="large"
-                  color="#6C8CFF"
-                />
-                <Text style={styles.infoText}>
-                  Video wird erstellt. Bitte warte, bis der Vorgang abgeschlossen ist.
-                </Text>
-              </View>
             )}
+          </TouchableOpacity>
 
-            {outputPath ? (
-              <>
-                <Text style={styles.successText}>
-                  Video erfolgreich erstellt.
-                </Text>
-
-                <Text style={styles.pathText}>
-                  {outputPath}
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.primaryButton}
-                  onPress={saveCreatedVideo}
-                  disabled={saving}
-                >
-                  {saving ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>
-                      MP4 in Android-Downloads speichern
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              </>
-            ) : null}
-
-            {savedPath ? (
-              <Text style={styles.successText}>
-                Gespeichert: {savedPath}
+          {sceneTexts.map((scene, index) => (
+            <View key={`scene-${index}`} style={styles.sceneCard}>
+              <Text style={styles.sceneHeading}>
+                Szene {index + 1}
               </Text>
-            ) : null}
-          </View>
-        </ScrollView>
-      </View>
+
+              <Text style={styles.fieldLabel}>
+                Überschrift
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={scene.title}
+                onChangeText={value =>
+                  updateSceneText(index, 'title', value)
+                }
+                placeholder="Überschrift"
+                placeholderTextColor="#8993A4"
+              />
+
+              <Text style={styles.fieldLabel}>
+                Untertitel
+              </Text>
+              <TextInput
+                style={[styles.input, styles.multilineInput]}
+                value={scene.subtitle}
+                onChangeText={value =>
+                  updateSceneText(index, 'subtitle', value)
+                }
+                placeholder="Untertitel"
+                placeholderTextColor="#8993A4"
+                multiline
+              />
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            6. Video erstellen
+          </Text>
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={createTextAnimatedVideoWithBanner}
+            disabled={creating || selectedImages.length === 0}
+          >
+            {creating ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.primaryButtonText}>
+                Video mit KI-Text und Banner erstellen
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={createTextAnimatedVideo}
+            disabled={creating || selectedImages.length === 0}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Video mit KI-Text ohne Banner
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={createVideoWithoutText}
+            disabled={creating || selectedImages.length === 0}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Video ohne Szenentexte erstellen
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={createSingleImageTest}
+            disabled={creating || selectedImages.length === 0}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Einzelbild-Testvideo erstellen
+            </Text>
+          </TouchableOpacity>
+
+          {creating && (
+            <View style={styles.progressContainer}>
+              <ActivityIndicator
+                size="large"
+                color="#65A9FF"
+              />
+              <Text style={styles.helperText}>
+                Das Video wird auf deinem Android-Gerät gerendert.
+                Bitte warte, bis der Vorgang abgeschlossen ist.
+              </Text>
+            </View>
+          )}
+
+          {outputPath ? (
+            <View style={styles.resultBox}>
+              <Text style={styles.successText}>
+                Video wurde erstellt.
+              </Text>
+              <Text style={styles.pathText}>
+                {outputPath}
+              </Text>
+
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={saveCreatedVideo}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>
+                    Video in Android-Downloads speichern
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              {savedPath ? (
+                <Text style={styles.successText}>
+                  Gespeichert: {savedPath}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>
+            Die Screenshots werden in ihrer ausgewählten Reihenfolge verarbeitet.
+            Die Originalbilder werden nicht verändert.
+          </Text>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
+}
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#080D19',
+    backgroundColor: '#080E1B',
   },
   container: {
     flex: 1,
-    backgroundColor: '#080D19',
+    backgroundColor: '#080E1B',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#202B40',
-  },
-  backButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: '#1C2940',
-    borderRadius: 10,
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  headerTitleContainer: {
-    flex: 1,
-    marginLeft: 14,
-  },
-  headerTitle: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '700',
-  },
-  headerSubtitle: {
-    color: '#9BA9C0',
-    fontSize: 12,
-    marginTop: 3,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
+  content: {
     padding: 16,
     paddingBottom: 40,
   },
+  header: {
+    marginBottom: 18,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#17243A',
+    marginBottom: 14,
+  },
+  backButtonText: {
+    color: '#BBD7FF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  heading: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    marginBottom: 7,
+  },
+  description: {
+    color: '#AAB8CC',
+    fontSize: 14,
+    lineHeight: 21,
+  },
   card: {
-    backgroundColor: '#111B2D',
-    borderWidth: 1,
+    backgroundColor: '#111C2E',
     borderColor: '#263650',
+    borderWidth: 1,
     borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
+    padding: 15,
+    marginBottom: 14,
   },
   sectionTitle: {
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  description: {
-    color: '#AAB6C9',
+  helperText: {
+    color: '#AAB8CC',
     fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 14,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
+  folderInfo: {
+    color: '#BBD7FF',
+    fontSize: 13,
+    marginTop: 10,
+    marginBottom: 6,
   },
   primaryButton: {
-    backgroundColor: '#526FE5',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    minHeight: 48,
+    backgroundColor: '#2563EB',
     borderRadius: 11,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     textAlign: 'center',
   },
   secondaryButton: {
-    backgroundColor: '#1C2A42',
+    minHeight: 44,
+    backgroundColor: '#1A2B45',
+    borderColor: '#385477',
     borderWidth: 1,
-    borderColor: '#344967',
-    paddingVertical: 13,
-    paddingHorizontal: 14,
     borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 9,
   },
   secondaryButtonText: {
-    color: '#DCE6FA',
+    color: '#D5E5FF',
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
   },
-  folderPath: {
-    color: '#D4DDF0',
-    fontSize: 12,
-    marginTop: 12,
-    lineHeight: 18,
-  },
-  infoText: {
-    color: '#AAB6C9',
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 12,
-  },
-  counter: {
-    color: '#8EA9FF',
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  loader: {
-    marginVertical: 20,
-  },
-  emptyText: {
-    color: '#8795AA',
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 10,
-  },
   fileRow: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#17243A',
     borderWidth: 1,
-    borderColor: '#293B58',
+    borderColor: '#263650',
     borderRadius: 10,
-    padding: 12,
-    marginTop: 8,
-  },
-  fileRowSelected: {
-    backgroundColor: '#20365A',
-    borderColor: '#7894FF',
-  },
-  fileIcon: {
-    color: '#AFC2F0',
-    fontSize: 11,
-    fontWeight: '700',
-    width: 42,
-  },
-  fileName: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    flex: 1,
-    marginHorizontal: 8,
-  },
-  fileAction: {
-    color: '#91AAFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  successText: {
-    color: '#72D6A0',
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 12,
-  },
-  formatList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  formatButton: {
-    flexGrow: 1,
-    backgroundColor: '#1A2940',
-    borderWidth: 1,
-    borderColor: '#344967',
-    borderRadius: 9,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    alignItems: 'center',
-  },
-  formatButtonSelected: {
-    backgroundColor: '#304A88',
-    borderColor: '#829BFF',
-  },
-  formatButtonText: {
-    color: '#AAB6C9',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  formatButtonTextSelected: {
-    color: '#FFFFFF',
-  },
-  inputLabel: {
-    color: '#DCE6FA',
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#0B1424',
-    borderWidth: 1,
-    borderColor: '#344967',
-    borderRadius: 9,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    color: '#FFFFFF',
-    fontSize: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
     marginTop: 7,
   },
-  subtitleInput: {
+  fileRowSelected: {
+    borderColor: '#60A5FA',
+    backgroundColor: '#1D3558',
+  },
+  fileRowContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  fileIcon: {
+    color: '#8EBEFF',
+    fontSize: 11,
+    fontWeight: '700',
+    width: 38,
+  },
+  fileName: {
+    flex: 1,
+    color: '#E5EDF8',
+    fontSize: 13,
+  },
+  selectionNumber: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+    marginLeft: 10,
+  },
+  selectionInfo: {
+    color: '#BBD7FF',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 12,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#2A3A54',
+    borderRadius: 11,
+    padding: 12,
+    marginTop: 8,
+    backgroundColor: '#17243A',
+  },
+  optionSelected: {
+    borderColor: '#60A5FA',
+    backgroundColor: '#1D3558',
+  },
+  optionTextContainer: {
+    flex: 1,
+  },
+  optionTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  optionDescription: {
+    color: '#AAB8CC',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  checkmark: {
+    color: '#93C5FD',
+    fontSize: 11,
+    fontWeight: '700',
+    marginLeft: 8,
+  },
+  input: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: '#354761',
+    borderRadius: 10,
+    backgroundColor: '#0B1423',
+    color: '#FFFFFF',
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 7,
+  },
+  multilineInput: {
     minHeight: 75,
     textAlignVertical: 'top',
   },
-  sceneEditor: {
+  durationInfo: {
+    color: '#C6D8F2',
+    fontSize: 13,
+    marginTop: 8,
+  },
+  sceneCard: {
     backgroundColor: '#17243A',
     borderWidth: 1,
-    borderColor: '#2D405E',
-    borderRadius: 11,
+    borderColor: '#2A3A54',
+    borderRadius: 12,
     padding: 12,
     marginTop: 12,
   },
-  sceneTitle: {
-    color: '#91AAFF',
-    fontSize: 13,
+  sceneHeading: {
+    color: '#93C5FD',
+    fontSize: 14,
     fontWeight: '700',
-    marginBottom: 5,
+    marginBottom: 8,
+  },
+  fieldLabel: {
+    color: '#C6D8F2',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 8,
   },
   progressContainer: {
     alignItems: 'center',
-    marginTop: 18,
-    gap: 10,
+    paddingVertical: 18,
+  },
+  loader: {
+    marginVertical: 12,
+  },
+  resultBox: {
+    borderTopWidth: 1,
+    borderTopColor: '#354761',
+    marginTop: 16,
+    paddingTop: 14,
+  },
+  successText: {
+    color: '#86EFAC',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 8,
   },
   pathText: {
-    color: '#AAB6C9',
+    color: '#AAB8CC',
     fontSize: 11,
     lineHeight: 17,
-    marginTop: 10,
+    marginTop: 7,
+  },
+  footer: {
+    paddingHorizontal: 4,
+    paddingTop: 4,
+    paddingBottom: 20,
+  },
+  footerText: {
+    color: '#8291A8',
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
   },
 });
