@@ -1,6 +1,9 @@
 package com.linguaflowai.marketingosai.videorenderer
 
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
@@ -133,7 +136,7 @@ class VideoRendererModule : Module() {
             )
         }
 
-        // Neue Funktion: animierte Szenen plus vier Sekunden Banner-Endkarte.
+        // Animierte Szenen plus vier Sekunden Banner-Endkarte.
         AsyncFunction("createVideoFromImagesWithTextAndBanner") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
@@ -264,10 +267,16 @@ class VideoRendererModule : Module() {
             )
 
             if (withText) {
+                val lightScreenshot = isLightScreenshot(
+                    context,
+                    Uri.parse(imageUri)
+                )
+
                 val overlay = AnimatedSceneTextOverlay(
                     title = titles[index],
                     subtitle = subtitles[index],
-                    durationSeconds = secondsPerImage
+                    durationSeconds = secondsPerImage,
+                    isLightScreenshot = lightScreenshot
                 )
 
                 videoEffects.add(
@@ -321,7 +330,100 @@ class VideoRendererModule : Module() {
 
         return exportComposition(context, composition)
     }
-        /**
+
+    /**
+     * Erkennt die durchschnittliche Helligkeit eines Screenshots.
+     *
+     * Das Bild wird dafür verkleinert eingelesen. Es wird nicht verändert
+     * und nicht als zusätzliche Videoebene verwendet.
+     *
+     * Rückgabe:
+     * true  = heller Screenshot
+     * false = dunkler Screenshot oder Erkennungsfehler
+     */
+    private fun isLightScreenshot(
+        context: android.content.Context,
+        uri: Uri
+    ): Boolean {
+        return try {
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return false
+            }
+
+            var sampleSize = 1
+
+            while (
+                bounds.outWidth / sampleSize > 64 ||
+                bounds.outHeight / sampleSize > 64
+            ) {
+                sampleSize *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+
+            val bitmap = context.contentResolver
+                .openInputStream(uri)
+                ?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                } ?: return false
+
+            try {
+                var totalBrightness = 0.0
+                var pixelCount = 0
+
+                val stepX = maxOf(1, bitmap.width / 32)
+                val stepY = maxOf(1, bitmap.height / 32)
+
+                for (y in 0 until bitmap.height step stepY) {
+                    for (x in 0 until bitmap.width step stepX) {
+                        val pixel = bitmap.getPixel(x, y)
+
+                        val red = Color.red(pixel)
+                        val green = Color.green(pixel)
+                        val blue = Color.blue(pixel)
+
+                        val brightness =
+                            (
+                                0.2126 * red +
+                                    0.7152 * green +
+                                    0.0722 * blue
+                                ) / 255.0
+
+                        totalBrightness += brightness
+                        pixelCount++
+                    }
+                }
+
+                pixelCount > 0 &&
+                    totalBrightness / pixelCount > 0.58
+
+            } finally {
+                bitmap.recycle()
+            }
+
+        } catch (error: Exception) {
+            android.util.Log.w(
+                "VideoRenderer",
+                "Screenshot-Helligkeit konnte nicht erkannt werden.",
+                error
+            )
+
+            false
+        }
+    }
+
+    /**
      * Wechselt zwischen acht unterschiedlichen Kamerabewegungen.
      */
     private fun createCameraMovement(
