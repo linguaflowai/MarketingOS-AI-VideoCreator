@@ -1,6 +1,9 @@
+
 import { Platform } from 'react-native';
+
 import VideoRenderer, {
   VideoFormat,
+  VideoSceneText,
 } from '../../../modules/video-renderer';
 
 export async function getVideoRendererStatus(): Promise<string> {
@@ -38,10 +41,11 @@ export async function createVideoFromImage(
   }
 
   try {
-    const outputPath = await VideoRenderer.createVideoFromImage(
-      imageUri,
-      durationSeconds
-    );
+    const outputPath =
+      await VideoRenderer.createVideoFromImage(
+        imageUri,
+        durationSeconds
+      );
 
     if (!outputPath) {
       throw new Error('Es wurde keine Videodatei erzeugt.');
@@ -65,46 +69,17 @@ export async function createVideoFromImages(
     );
   }
 
-  if (!Array.isArray(imageUris) || imageUris.length === 0) {
-    throw new Error('Bitte wähle mindestens einen Screenshot aus.');
-  }
-
-  if (imageUris.length > 8) {
-    throw new Error(
-      'Es können maximal acht Screenshots verarbeitet werden.'
-    );
-  }
-
-  if (imageUris.some(uri => !uri || !uri.trim())) {
-    throw new Error('Mindestens eine Bildadresse ist ungültig.');
-  }
-
-  if (
-    !Number.isInteger(secondsPerImage) ||
-    secondsPerImage < 2 ||
-    secondsPerImage > 15
-  ) {
-    throw new Error(
-      'Die Dauer pro Screenshot muss zwischen 2 und 15 Sekunden liegen.'
-    );
-  }
-
-  const allowedFormats: VideoFormat[] = [
-    'portrait',
-    'landscape',
-    'feed',
-  ];
-
-  if (!allowedFormats.includes(format)) {
-    throw new Error('Das ausgewählte Videoformat ist ungültig.');
-  }
+  validateImages(imageUris);
+  validateDuration(secondsPerImage);
+  validateFormat(format);
 
   try {
-    const outputPath = await VideoRenderer.createVideoFromImages(
-      imageUris,
-      secondsPerImage,
-      format
-    );
+    const outputPath =
+      await VideoRenderer.createVideoFromImages(
+        imageUris,
+        secondsPerImage,
+        format
+      );
 
     if (!outputPath) {
       throw new Error('Es wurde keine Videodatei erzeugt.');
@@ -113,6 +88,81 @@ export async function createVideoFromImages(
     return outputPath;
   } catch (error) {
     console.error('[VideoRenderer]', error);
+    throw error;
+  }
+}
+
+/**
+ * Erstellt ein Mehrbild-Video mit animierten Textkarten.
+ *
+ * Jeder Screenshot erhält eine eigene Überschrift
+ * und einen eigenen Untertitel.
+ *
+ * Die Textlisten müssen dieselbe Länge wie die Bildliste haben.
+ */
+export async function createVideoFromImagesWithText(
+  imageUris: string[],
+  secondsPerImage: number,
+  format: VideoFormat,
+  sceneTexts: VideoSceneText[]
+): Promise<string> {
+  if (Platform.OS !== 'android') {
+    throw new Error(
+      'Die Videoerstellung ist derzeit nur für Android verfügbar.'
+    );
+  }
+
+  validateImages(imageUris);
+  validateDuration(secondsPerImage);
+  validateFormat(format);
+
+  if (!Array.isArray(sceneTexts)) {
+    throw new Error(
+      'Die Szenentexte sind ungültig.'
+    );
+  }
+
+  if (sceneTexts.length !== imageUris.length) {
+    throw new Error(
+      'Für jeden Screenshot muss genau ein Szenentext vorhanden sein.'
+    );
+  }
+
+  const titles = sceneTexts.map(scene =>
+    typeof scene?.title === 'string'
+      ? scene.title.trim()
+      : ''
+  );
+
+  const subtitles = sceneTexts.map(scene =>
+    typeof scene?.subtitle === 'string'
+      ? scene.subtitle.trim()
+      : ''
+  );
+
+  try {
+    const outputPath =
+      await VideoRenderer.createVideoFromImagesWithText(
+        imageUris,
+        secondsPerImage,
+        format,
+        titles,
+        subtitles
+      );
+
+    if (!outputPath) {
+      throw new Error(
+        'Es wurde keine Videodatei mit Text erstellt.'
+      );
+    }
+
+    return outputPath;
+  } catch (error) {
+    console.error(
+      '[VideoRenderer Text]',
+      error
+    );
+
     throw error;
   }
 }
@@ -127,21 +177,80 @@ export async function saveVideoToDownloads(
   }
 
   if (!videoPath || !videoPath.trim()) {
-    throw new Error('Es wurde keine Videodatei zum Speichern angegeben.');
+    throw new Error(
+      'Es wurde keine Videodatei zum Speichern angegeben.'
+    );
   }
 
   try {
-    const savedUri = await VideoRenderer.saveVideoToDownloads(
-      videoPath
-    );
+    const savedUri =
+      await VideoRenderer.saveVideoToDownloads(
+        videoPath
+      );
 
     if (!savedUri) {
-      throw new Error('Android hat keinen Speicherort zurückgegeben.');
+      throw new Error(
+        'Android hat keinen Speicherort zurückgegeben.'
+      );
     }
 
     return savedUri;
   } catch (error) {
-    console.error('[VideoRenderer Downloads]', error);
+    console.error(
+      '[VideoRenderer Downloads]',
+      error
+    );
+
     throw error;
+  }
+}
+
+function validateImages(imageUris: string[]): void {
+  if (!Array.isArray(imageUris) || imageUris.length === 0) {
+    throw new Error(
+      'Bitte wähle mindestens einen Screenshot aus.'
+    );
+  }
+
+  if (imageUris.length > 8) {
+    throw new Error(
+      'Es können maximal acht Screenshots verarbeitet werden.'
+    );
+  }
+
+  if (
+    imageUris.some(
+      uri => typeof uri !== 'string' || !uri.trim()
+    )
+  ) {
+    throw new Error(
+      'Mindestens eine Bildadresse ist ungültig.'
+    );
+  }
+}
+
+function validateDuration(secondsPerImage: number): void {
+  if (
+    !Number.isInteger(secondsPerImage) ||
+    secondsPerImage < 2 ||
+    secondsPerImage > 15
+  ) {
+    throw new Error(
+      'Die Dauer pro Screenshot muss zwischen 2 und 15 Sekunden liegen.'
+    );
+  }
+}
+
+function validateFormat(format: VideoFormat): void {
+  const allowedFormats: VideoFormat[] = [
+    'portrait',
+    'landscape',
+    'feed',
+  ];
+
+  if (!allowedFormats.includes(format)) {
+    throw new Error(
+      'Das ausgewählte Videoformat ist ungültig.'
+    );
   }
 }
