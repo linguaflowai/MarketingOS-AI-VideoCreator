@@ -1,3 +1,4 @@
+
 package com.linguaflowai.marketingosai.videorenderer
 
 import android.content.ContentValues
@@ -9,6 +10,7 @@ import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -35,9 +37,10 @@ class VideoRendererModule : Module() {
         Name("VideoRenderer")
 
         Function("getStatus") {
-            "VideoRenderer Cinematic Motion Engine ready"
+            "VideoRenderer Cinematic Text Engine ready"
         }
 
+        // Einzelbild-Test ohne Textebene.
         AsyncFunction("createVideoFromImage") Coroutine {
             imageUri: String,
             durationSeconds: Int ->
@@ -64,16 +67,17 @@ class VideoRendererModule : Module() {
                 emptyList(),
                 listOf(
                     createCameraMovement(
-                        durationSeconds = durationSeconds,
-                        sceneIndex = 0
+                        durationSeconds,
+                        0
                     )
                 )
             )
 
-            val editedMediaItem = EditedMediaItem.Builder(mediaItem)
-                .setFrameRate(30)
-                .setEffects(effects)
-                .build()
+            val editedMediaItem =
+                EditedMediaItem.Builder(mediaItem)
+                    .setFrameRate(30)
+                    .setEffects(effects)
+                    .build()
 
             val sequence =
                 EditedMediaItemSequence.withAudioAndVideoFrom(
@@ -87,85 +91,49 @@ class VideoRendererModule : Module() {
             exportComposition(context, composition)
         }
 
+        // Bisherige Mehrbild-Funktion ohne Texte bleibt erhalten.
         AsyncFunction("createVideoFromImages") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
             format: String ->
 
-            require(imageUris.isNotEmpty()) {
-                "Bitte wähle mindestens ein Bild aus."
-            }
-
-            require(imageUris.size <= 8) {
-                "Es können maximal acht Screenshots verarbeitet werden."
-            }
-
-            require(imageUris.all { it.isNotBlank() }) {
-                "Mindestens eine Bildadresse ist ungültig."
-            }
-
-            require(secondsPerImage in 2..15) {
-                "Die Anzeigedauer muss zwischen 2 und 15 Sekunden liegen."
-            }
-
-            val context = appContext.reactContext
-                ?: throw IllegalStateException(
-                    "Android-Kontext ist nicht verfügbar."
-                )
-
-            val dimensions = when (format) {
-                "portrait" -> Pair(1080, 1920)
-                "landscape" -> Pair(1920, 1080)
-                "feed" -> Pair(1080, 1350)
-                else -> throw IllegalArgumentException(
-                    "Unbekanntes Videoformat: $format"
-                )
-            }
-
-            val width = dimensions.first
-            val height = dimensions.second
-
-            val presentation = Presentation.createForWidthAndHeight(
-                width,
-                height,
-                Presentation.LAYOUT_SCALE_TO_FIT
+            createMultiImageVideo(
+                imageUris = imageUris,
+                secondsPerImage = secondsPerImage,
+                format = format,
+                titles = emptyList(),
+                subtitles = emptyList(),
+                withText = false
             )
-
-            val editedItems = imageUris.mapIndexed { index, imageUri ->
-
-                val mediaItem = MediaItem.Builder()
-                    .setUri(Uri.parse(imageUri))
-                    .setImageDurationMs(secondsPerImage * 1000L)
-                    .build()
-
-                val cameraEffect = createCameraMovement(
-                    durationSeconds = secondsPerImage,
-                    sceneIndex = index
-                )
-
-                val effects = Effects(
-                    emptyList(),
-                    listOf(presentation, cameraEffect)
-                )
-
-                EditedMediaItem.Builder(mediaItem)
-                    .setFrameRate(30)
-                    .setEffects(effects)
-                    .build()
-            }
-
-            val videoSequence =
-                EditedMediaItemSequence.withAudioAndVideoFrom(
-                    editedItems
-                )
-
-            val composition = Composition.Builder(
-                listOf(videoSequence)
-            ).build()
-
-            exportComposition(context, composition)
         }
 
+        // Neue Mehrbild-Funktion mit animierten Textkarten.
+        AsyncFunction("createVideoFromImagesWithText") Coroutine {
+            imageUris: List<String>,
+            secondsPerImage: Int,
+            format: String,
+            titles: List<String>,
+            subtitles: List<String> ->
+
+            require(titles.size == imageUris.size) {
+                "Die Anzahl der Überschriften passt nicht zur Bildanzahl."
+            }
+
+            require(subtitles.size == imageUris.size) {
+                "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
+
+            createMultiImageVideo(
+                imageUris = imageUris,
+                secondsPerImage = secondsPerImage,
+                format = format,
+                titles = titles,
+                subtitles = subtitles,
+                withText = true
+            )
+        }
+
+        // Export in den Android-Downloads-Ordner.
         AsyncFunction("saveVideoToDownloads") Coroutine {
             videoPath: String ->
 
@@ -183,10 +151,111 @@ class VideoRendererModule : Module() {
     }
 
     /**
-     * Erstellt pro Szene eine eigene Kamerabewegung.
-     *
-     * Die Original-Screenshot-Pixel werden nicht verändert.
-     * Die Bewegung wird ausschließlich beim Rendern angewendet.
+     * Gemeinsame Verarbeitung für Mehrbild-Videos.
+     * Die Reihenfolge der Bilder bleibt unverändert.
+     */
+    private suspend fun createMultiImageVideo(
+        imageUris: List<String>,
+        secondsPerImage: Int,
+        format: String,
+        titles: List<String>,
+        subtitles: List<String>,
+        withText: Boolean
+    ): String {
+
+        require(imageUris.isNotEmpty()) {
+            "Bitte wähle mindestens ein Bild aus."
+        }
+
+        require(imageUris.size <= 8) {
+            "Es können maximal acht Screenshots verarbeitet werden."
+        }
+
+        require(imageUris.all { it.isNotBlank() }) {
+            "Mindestens eine Bildadresse ist ungültig."
+        }
+
+        require(secondsPerImage in 2..15) {
+            "Die Anzeigedauer muss zwischen 2 und 15 Sekunden liegen."
+        }
+
+        val context = appContext.reactContext
+            ?: throw IllegalStateException(
+                "Android-Kontext ist nicht verfügbar."
+            )
+
+        val dimensions = when (format) {
+            "portrait" -> Pair(1080, 1920)
+            "landscape" -> Pair(1920, 1080)
+            "feed" -> Pair(1080, 1350)
+            else -> throw IllegalArgumentException(
+                "Unbekanntes Videoformat: $format"
+            )
+        }
+
+        val width = dimensions.first
+        val height = dimensions.second
+
+        val presentation = Presentation.createForWidthAndHeight(
+            width,
+            height,
+            Presentation.LAYOUT_SCALE_TO_FIT
+        )
+
+        val editedItems = imageUris.mapIndexed { index, imageUri ->
+
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(imageUri))
+                .setImageDurationMs(secondsPerImage * 1000L)
+                .build()
+
+            val cameraEffect = createCameraMovement(
+                durationSeconds = secondsPerImage,
+                sceneIndex = index
+            )
+
+            val videoEffects = mutableListOf<androidx.media3.common.Effect>(
+                presentation,
+                cameraEffect
+            )
+
+            if (withText) {
+                val overlay = AnimatedSceneTextOverlay(
+                    title = titles[index],
+                    subtitle = subtitles[index],
+                    durationSeconds = secondsPerImage
+                )
+
+                videoEffects.add(
+                    OverlayEffect(listOf(overlay))
+                )
+            }
+
+            val effects = Effects(
+                emptyList(),
+                videoEffects
+            )
+
+            EditedMediaItem.Builder(mediaItem)
+                .setFrameRate(30)
+                .setEffects(effects)
+                .build()
+        }
+
+        val videoSequence =
+            EditedMediaItemSequence.withAudioAndVideoFrom(
+                editedItems
+            )
+
+        val composition = Composition.Builder(
+            listOf(videoSequence)
+        ).build()
+
+        return exportComposition(context, composition)
+    }
+
+    /**
+     * Wechselt zwischen acht unterschiedlichen Kamerabewegungen.
      */
     private fun createCameraMovement(
         durationSeconds: Int,
@@ -200,93 +269,60 @@ class VideoRendererModule : Module() {
             val rawProgress = (
                 presentationTimeUs.toFloat() /
                     durationUs.toFloat()
-            ).coerceIn(0f, 1f)
+                ).coerceIn(0f, 1f)
 
-            // Smoothstep: weicher Start und weiches Ende.
             val progress =
                 rawProgress * rawProgress *
                     (3f - 2f * rawProgress)
 
             val movement = when (sceneIndex % 8) {
 
-                // Szene 1: Langsamer Zoom nach vorne.
                 0 -> CameraMotion(
-                    startScale = 1.02f,
-                    endScale = 1.12f,
-                    startX = -0.015f,
-                    endX = 0.015f,
-                    startY = 0f,
-                    endY = 0f
+                    1.02f, 1.12f,
+                    -0.015f, 0.015f,
+                    0f, 0f
                 )
 
-                // Szene 2: Zoom zurück mit seitlicher Fahrt.
                 1 -> CameraMotion(
-                    startScale = 1.12f,
-                    endScale = 1.04f,
-                    startX = 0.025f,
-                    endX = -0.025f,
-                    startY = 0f,
-                    endY = 0f
+                    1.12f, 1.04f,
+                    0.025f, -0.025f,
+                    0f, 0f
                 )
 
-                // Szene 3: Kamerafahrt von links nach rechts.
                 2 -> CameraMotion(
-                    startScale = 1.09f,
-                    endScale = 1.09f,
-                    startX = -0.045f,
-                    endX = 0.045f,
-                    startY = 0f,
-                    endY = 0f
+                    1.09f, 1.09f,
+                    -0.045f, 0.045f,
+                    0f, 0f
                 )
 
-                // Szene 4: Vertikale Kamerafahrt.
                 3 -> CameraMotion(
-                    startScale = 1.10f,
-                    endScale = 1.10f,
-                    startX = 0f,
-                    endX = 0f,
-                    startY = 0.035f,
-                    endY = -0.035f
+                    1.10f, 1.10f,
+                    0f, 0f,
+                    0.035f, -0.035f
                 )
 
-                // Szene 5: Diagonaler Zoom nach vorne.
                 4 -> CameraMotion(
-                    startScale = 1.03f,
-                    endScale = 1.13f,
-                    startX = -0.025f,
-                    endX = 0.025f,
-                    startY = 0.025f,
-                    endY = -0.025f
+                    1.03f, 1.13f,
+                    -0.025f, 0.025f,
+                    0.025f, -0.025f
                 )
 
-                // Szene 6: Diagonaler Zoom zurück.
                 5 -> CameraMotion(
-                    startScale = 1.13f,
-                    endScale = 1.05f,
-                    startX = 0.025f,
-                    endX = -0.025f,
-                    startY = -0.025f,
-                    endY = 0.025f
+                    1.13f, 1.05f,
+                    0.025f, -0.025f,
+                    -0.025f, 0.025f
                 )
 
-                // Szene 7: Langsame seitliche Fahrt.
                 6 -> CameraMotion(
-                    startScale = 1.07f,
-                    endScale = 1.11f,
-                    startX = 0.04f,
-                    endX = -0.035f,
-                    startY = 0f,
-                    endY = 0.015f
+                    1.07f, 1.11f,
+                    0.04f, -0.035f,
+                    0f, 0.015f
                 )
 
-                // Szene 8: Ruhiger, zentraler Zoom.
                 else -> CameraMotion(
-                    startScale = 1.04f,
-                    endScale = 1.14f,
-                    startX = 0f,
-                    endX = 0f,
-                    startY = 0f,
-                    endY = 0f
+                    1.04f, 1.14f,
+                    0f, 0f,
+                    0f, 0f
                 )
             }
 
@@ -331,7 +367,8 @@ class VideoRendererModule : Module() {
         val startY: Float,
         val endY: Float
     )
-        private suspend fun exportComposition(
+    
+    private suspend fun exportComposition(
         context: android.content.Context,
         composition: Composition
     ): String {
@@ -438,6 +475,7 @@ class VideoRendererModule : Module() {
                 )
             }
 
+            // Downloads-Collection: nicht Video.Media verwenden.
             val collection =
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
