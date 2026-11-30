@@ -1,4 +1,7 @@
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+
 import {
   PROVIDERS,
   PROVIDER_INFO,
@@ -24,6 +27,12 @@ export type AiRequest = {
   temperature?: number;
   maxOutputTokens?: number;
   systemPrompt?: string;
+};
+
+export type AiImageAnalysisRequest = {
+  imageUris: string[];
+  language: string;
+  maxOutputTokens?: number;
 };
 
 export type AttemptReport = {
@@ -84,7 +93,7 @@ const HEALED_MODEL_PREFIX = 'marketingos:ai:healed:';
 const POLICY_URL =
   'https://raw.githubusercontent.com/linguaflowai/MarketingOS-AI-VideoCreator/main/ai-model-policy.json';
 
-const REQUEST_TIMEOUT = 30000;
+const REQUEST_TIMEOUT = 60000;
 const POLICY_TIMEOUT = 8000;
 const POLICY_CACHE_DURATION = 30 * 60 * 1000;
 const REQUEST_GAP = 1200;
@@ -93,11 +102,19 @@ const LIMIT_COOLDOWN = 10 * 60 * 1000;
 const KEY_COOLDOWN = 24 * 60 * 60 * 1000;
 const MODEL_COOLDOWN = 2 * 60 * 1000;
 
+/*
+ * Obergrenze für die gesamte Base64-Bildmenge.
+ * Damit wird verhindert, dass sehr große Screenshot-
+ * Sammlungen unnötig viel Arbeitsspeicher belegen.
+ */
+const MAX_IMAGE_BASE64_SIZE = 18 * 1024 * 1024;
+
 type ApprovedModel = {
   id: string;
   freeTier: boolean;
   minimumRpm: number;
   textGeneration: boolean;
+  imageAnalysis?: boolean;
   enabled: boolean;
 };
 
@@ -118,6 +135,13 @@ type GroqModelInfo = {
   id?: string;
 };
 
+type GeminiImagePart = {
+  inline_data: {
+    mime_type: string;
+    data: string;
+  };
+};
+
 let cachedPolicy: ModelPolicy | null = null;
 let policyLoadedAt = 0;
 let lastRequestAt = 0;
@@ -133,23 +157,30 @@ const modelCooldowns = new Map<
 >();
 
 /*
- * Lokale Sicherheitsliste:
- * Diese Modelle sind offiziell mit kostenlosem
- * Standard-Free-Tier dokumentiert.
+ * Lokale Sicherheitsliste.
  *
- * Die Online-Richtlinie kann diese Liste aktualisieren.
- * Unbekannte Modelle werden niemals automatisch aktiviert.
+ * imageAnalysis ist eine separate Freigabe:
+ * Ein Modell wird nicht allein deshalb für Bilder
+ * verwendet, weil es Text generieren kann.
+ *
+ * Die Freigaben müssen zusätzlich in der Online-
+ * Richtlinie ai-model-policy.json enthalten sein.
+ *
+ * minimumRpm ist ein interner Mindestwert der
+ * Richtlinie und keine Garantie für das persönliche
+ * API-Kontingent eines Nutzers.
  */
 
 const BUILT_IN_POLICY: ModelPolicy = {
-  version: 2,
-  updatedAt: '2026-11-28',
+  version: 3,
+  updatedAt: '2026-11-30',
   gemini: [
     {
       id: 'gemini-3.5-flash-lite',
       freeTier: true,
       minimumRpm: 10,
       textGeneration: true,
+      imageAnalysis: true,
       enabled: true,
     },
     {
@@ -157,6 +188,7 @@ const BUILT_IN_POLICY: ModelPolicy = {
       freeTier: true,
       minimumRpm: 10,
       textGeneration: true,
+      imageAnalysis: true,
       enabled: true,
     },
   ],
@@ -178,6 +210,15 @@ function isApprovedModel(
     model.textGeneration === true &&
     Number.isFinite(model.minimumRpm) &&
     model.minimumRpm >= 10
+  );
+}
+
+function isApprovedImageModel(
+  model: ApprovedModel,
+): boolean {
+  return (
+    isApprovedModel(model) &&
+    model.imageAnalysis === true
   );
 }
 
@@ -283,7 +324,7 @@ async function loadModelPolicy(
     /*
      * Bei fehlendem Internet wird zuerst der lokale
      * Cache verwendet. Falls keiner existiert, gilt
-     * die fest eingebaute sichere Gemini-Freigabeliste.
+     * die fest eingebaute lokale Freigabeliste.
      */
 
     if (cachedPolicy) {
@@ -550,6 +591,7 @@ async function listGeminiModels(
 
   if (!response.ok) {
     const message = await readError(response);
+
     throw new AiError(
       `Gemini-Modellliste konnte nicht geladen werden: ${message}`,
       classifyError(response.status, message),
@@ -618,6 +660,54 @@ async function getApprovedGeminiModels(
   });
 }
 
+/*
+ * Separate Bildmodell-Freigabe.
+ *
+ * Die Gemini-Modellliste bestätigt nur, dass
+ * generateContent verfügbar ist. Sie beweist nicht
+ * die kostenlose Nutzung oder Bildfähigkeit.
+ *
+ * Deshalb wird zusätzlich imageAnalysis === true
+ * in unserer eigenen Modellrichtlinie verlangt.
+ */
+
+async function getApprovedGeminiImageModels(
+  apiKey: string,
+): Promise<string[]> {
+  const [available, policy] = await Promise.all([
+    listGeminiModels(apiKey),
+    loadModelPolicy(),
+  ]);
+
+  const availableIds = new Set(
+    available
+      .filter(supportsGeminiText)
+      .map((model) =>
+        normalizeGeminiModelName(model.name),
+      )
+      .filter(Boolean),
+  );
+
+  const approved = policy.gemini
+    .filter(isApprovedImageModel)
+    .map((model) => model.id)
+    .filter((id) => availableIds.has(id));
+
+  return approved.sort((a, b) => {
+    const aIndex = GEMINI_PREFERRED_MODELS.indexOf(a);
+    const bIndex = GEMINI_PREFERRED_MODELS.indexOf(b);
+
+    if (aIndex === -1 && bIndex === -1) {
+      return a.localeCompare(b);
+    }
+
+    if (aIndex === -1) return 1;
+    if (bIndex === -1) return -1;
+
+    return aIndex - bIndex;
+  });
+}
+
 /* =========================================================
    GROQ MODEL DISCOVERY
 ========================================================= */
@@ -637,6 +727,7 @@ async function listGroqModels(
 
   if (!response.ok) {
     const message = await readError(response);
+
     throw new AiError(
       `Groq-Modellliste konnte nicht geladen werden: ${message}`,
       classifyError(response.status, message),
@@ -716,7 +807,7 @@ export async function healGemini():
       await waitForRequestGap();
 
       const response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.apiBase}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: {
@@ -763,6 +854,7 @@ export async function healGemini():
       }
 
       const data = await response.json();
+
       const text =
         data?.candidates?.[0]?.content?.parts
           ?.map(
@@ -815,9 +907,44 @@ async function geminiModelChain():
    */
 
   const policy = await loadModelPolicy();
+
   const allowed = new Set(
     policy.gemini
       .filter(isApprovedModel)
+      .map((model) => model.id),
+  );
+
+  return candidates
+    .filter((model) => allowed.has(model))
+    .filter(
+      (model, index, array) =>
+        array.indexOf(model) === index,
+    );
+}
+
+async function geminiImageModelChain():
+  Promise<string[]> {
+  const apiKey = await getProviderKey('gemini');
+
+  if (!apiKey) return [];
+
+  const approved =
+    await getApprovedGeminiImageModels(apiKey);
+
+  const healed =
+    await getHealedModel('gemini');
+
+  const candidates = [
+    ...GEMINI_PREFERRED_MODELS,
+    ...(healed ? [healed] : []),
+    ...approved,
+  ];
+
+  const policy = await loadModelPolicy();
+
+  const allowed = new Set(
+    policy.gemini
+      .filter(isApprovedImageModel)
       .map((model) => model.id),
   );
 
@@ -849,7 +976,6 @@ async function groqModelChain():
       array.indexOf(model) === index,
   );
 }
-
 /* =========================================================
    REQUEST BUILDERS
 ========================================================= */
@@ -1014,6 +1140,7 @@ async function probe(
     };
   }
 }
+
 /* =========================================================
    PROVIDER EXECUTION
 ========================================================= */
@@ -1292,6 +1419,431 @@ async function runProvider(
     errorKind: lastError,
     hadModelNotFound,
   };
+}
+/* =========================================================
+   IMAGE INPUT HELPERS
+========================================================= */
+
+function getImageMimeType(uri: string): string {
+  let cleanUri = uri;
+
+  try {
+    cleanUri = decodeURIComponent(uri);
+  } catch {
+    // Originaladresse verwenden.
+  }
+
+  cleanUri = cleanUri
+    .split('?')[0]
+    .split('#')[0]
+    .toLowerCase();
+
+  if (cleanUri.endsWith('.jpg') ||
+      cleanUri.endsWith('.jpeg')) {
+    return 'image/jpeg';
+  }
+
+  if (cleanUri.endsWith('.png')) {
+    return 'image/png';
+  }
+
+  if (cleanUri.endsWith('.webp')) {
+    return 'image/webp';
+  }
+
+  throw new AiError(
+    'Ein Screenshot besitzt ein nicht unterstütztes Bildformat. Bitte verwende JPG, JPEG, PNG oder WEBP.',
+    'unknown',
+    'gemini',
+  );
+}
+
+async function readImageAsBase64(
+  uri: string,
+): Promise<{
+  mimeType: string;
+  data: string;
+}> {
+  if (!uri || typeof uri !== 'string') {
+    throw new AiError(
+      'Eine Bildadresse ist ungültig.',
+      'unknown',
+      'gemini',
+    );
+  }
+
+  const mimeType = getImageMimeType(uri);
+
+  try {
+    /*
+     * Expo FileSystem unterstützt auf Android auch
+     * SAF-Adressen aus dem Android-Dateiauswahlsystem.
+     */
+    const data = await FileSystem.readAsStringAsync(
+      uri,
+      {
+        encoding: FileSystem.EncodingType.Base64,
+      },
+    );
+
+    if (!data || !data.trim()) {
+      throw new Error(
+        'Die Bilddatei enthält keine lesbaren Daten.',
+      );
+    }
+
+    return {
+      mimeType,
+      data,
+    };
+  } catch (error) {
+    throw new AiError(
+      `Ein Screenshot konnte nicht gelesen werden: ${
+        redactMessage(
+          error instanceof Error
+            ? error.message
+            : String(error),
+        )
+      }`,
+      'unknown',
+      'gemini',
+    );
+  }
+}
+
+/* =========================================================
+   SCREENSHOT IMAGE ANALYSIS
+========================================================= */
+
+function buildScreenshotAnalysisPrompt(
+  language: string,
+  imageCount: number,
+): string {
+  const selectedLanguage =
+    language && language.trim()
+      ? language.trim()
+      : 'die Sprache der sichtbaren App-Oberfläche';
+
+  return `
+Du bist ein professioneller Marketing- und Video-Creator.
+
+Analysiere alle ${imageCount} angehängten Screenshots
+einer mobilen App.
+
+WICHTIG:
+- Die Reihenfolge der Bilder ist verbindlich.
+- Bild 1 entspricht Szene 1, Bild 2 Szene 2 usw.
+- Analysiere den tatsächlichen sichtbaren Bildinhalt.
+- Erfinde keine Funktionen, die nicht erkennbar sind.
+- Erhalte die tatsächlichen Produkt- und Funktionsnamen.
+- Beschreibe die App professionell und werbewirksam.
+- Erzeuge für jedes Bild einen eigenen Titel und Untertitel.
+- Die Texte müssen zur jeweiligen Screenshot-Szene passen.
+- Die Sprache der Texte ist: ${selectedLanguage}.
+- Verwende keine englischen Texte, wenn eine andere
+  Sprache vorgegeben wurde.
+- Die Titel sollen kurz und aufmerksamkeitsstark sein.
+- Die Untertitel sollen den sichtbaren Nutzen erklären.
+- Die Texte müssen für ein vertikales Social-Media-Video
+  geeignet sein.
+- Keine Emojis.
+- Keine zusätzlichen Erklärungen außerhalb des JSON.
+
+Antworte ausschließlich mit einem gültigen JSON-Objekt
+in diesem Format:
+
+{
+  "scenes": [
+    {
+      "index": 1,
+      "title": "Kurzer Szenentitel",
+      "subtitle": "Passender erklärender Untertitel"
+    }
+  ]
+}
+
+Erzeuge genau ${imageCount} Szenen.
+Die Indizes müssen bei 1 beginnen und fortlaufend sein.
+Gib keine Markdown-Codeblöcke aus.
+`.trim();
+}
+
+function extractGeminiText(data: any): string {
+  const parts =
+    data?.candidates?.[0]?.content?.parts;
+
+  if (!Array.isArray(parts)) {
+    return '';
+  }
+
+  return parts
+    .map((part: { text?: string }) =>
+      typeof part.text === 'string'
+        ? part.text
+        : '',
+    )
+    .join('')
+    .trim();
+}
+
+export async function analyzeScreenshotsWithGemini(
+  request: AiImageAnalysisRequest,
+): Promise<AiResult> {
+  const attempts: AttemptReport[] = [];
+
+  if (
+    !request ||
+    !Array.isArray(request.imageUris) ||
+    request.imageUris.length === 0
+  ) {
+    throw new AiError(
+      'Bitte wähle zuerst mindestens einen Screenshot aus.',
+      'unknown',
+      'gemini',
+    );
+  }
+
+  if (request.imageUris.length > 8) {
+    throw new AiError(
+      'Es können maximal acht Screenshots gleichzeitig analysiert werden.',
+      'unknown',
+      'gemini',
+    );
+  }
+
+  if (isProviderBlocked('gemini')) {
+    throw new AiError(
+      'Gemini befindet sich momentan in einer Sperrzeit. Bitte warte, bevor du es erneut versuchst.',
+      'limit',
+      'gemini',
+      attempts,
+    );
+  }
+
+  const apiKey = await getProviderKey('gemini');
+
+  if (!apiKey) {
+    throw new AiError(
+      'Für die Screenshot-Analyse fehlt dein Gemini-API-Schlüssel. Bitte trage ihn in den KI-Einstellungen ein.',
+      'key',
+      'gemini',
+      attempts,
+    );
+  }
+
+  /*
+   * Bilder werden in der ausgewählten Reihenfolge
+   * eingelesen. Es findet keine automatische Sortierung
+   * nach Dateiname oder Änderungsdatum statt.
+   */
+
+  const imageParts: GeminiImagePart[] = [];
+  let totalBase64Size = 0;
+
+  for (let index = 0;
+       index < request.imageUris.length;
+       index += 1) {
+    const image = await readImageAsBase64(
+      request.imageUris[index],
+    );
+
+    totalBase64Size += image.data.length;
+
+    if (totalBase64Size > MAX_IMAGE_BASE64_SIZE) {
+      throw new AiError(
+        'Die ausgewählten Screenshots sind zusammen zu groß für eine einzelne Analyse. Bitte verwende kleinere Bilddateien.',
+        'unknown',
+        'gemini',
+        attempts,
+      );
+    }
+
+    imageParts.push({
+      inline_data: {
+        mime_type: image.mimeType,
+        data: image.data,
+      },
+    });
+  }
+
+  const models = await geminiImageModelChain();
+
+  if (models.length === 0) {
+    throw new AiError(
+      'Kein Gemini-Modell ist aktuell gleichzeitig für die kostenlose Nutzung und die Bildanalyse freigegeben. Bitte prüfe die Datei ai-model-policy.json.',
+      'model',
+      'gemini',
+      attempts,
+    );
+  }
+
+  const prompt = buildScreenshotAnalysisPrompt(
+    request.language,
+    request.imageUris.length,
+  );
+
+  const parts = [
+    {
+      text: prompt,
+    },
+    ...imageParts,
+  ];
+
+  let lastError: AiErrorKind = 'model';
+
+  for (const model of models) {
+    if (isModelBlocked('gemini', model)) {
+      continue;
+    }
+
+    await waitForRequestGap();
+
+    try {
+      const response = await fetchWithTimeout(
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts,
+              },
+            ],
+            generationConfig: {
+              temperature: 0.35,
+              maxOutputTokens:
+                request.maxOutputTokens ?? 2048,
+              responseMimeType: 'application/json',
+            },
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        const message = await readError(response);
+
+        const kind = classifyError(
+          response.status,
+          message,
+        );
+
+        attempts.push({
+          provider: 'gemini',
+          model,
+          status: response.status,
+          message,
+        });
+
+        lastError = kind;
+
+        /*
+         * Nur ein echter Modellfehler (404) erlaubt
+         * den Wechsel zum nächsten freigegebenen
+         * Bildmodell.
+         */
+
+        if (kind === 'model') {
+          setModelCooldown('gemini', model);
+          continue;
+        }
+
+        /*
+         * Bei HTTP 429 wird sofort abgebrochen.
+         * Es gibt keinen Wechsel auf ein anderes
+         * Modell und keinen Groq-Fallback.
+         */
+
+        if (kind === 'limit' || kind === 'key') {
+          setProviderCooldown('gemini', kind);
+
+          throw new AiError(
+            `Die Gemini-Bildanalyse wurde abgebrochen: ${message}`,
+            kind,
+            'gemini',
+            attempts,
+          );
+        }
+
+        throw new AiError(
+          `Die Gemini-Bildanalyse ist fehlgeschlagen: ${message}`,
+          kind,
+          'gemini',
+          attempts,
+        );
+      }
+
+      const data = await response.json();
+      const text = extractGeminiText(data);
+
+      if (!text) {
+        attempts.push({
+          provider: 'gemini',
+          model,
+          status: response.status,
+          message:
+            'Gemini hat keine auswertbare Textantwort zurückgegeben.',
+        });
+
+        throw new AiError(
+          'Gemini hat keine auswertbaren Szenentexte zurückgegeben.',
+          'unknown',
+          'gemini',
+          attempts,
+        );
+      }
+
+      await setHealedModel('gemini', model);
+
+      return {
+        text,
+        provider: 'gemini',
+        model,
+        attempts,
+      };
+    } catch (error) {
+      if (error instanceof AiError) {
+        throw error;
+      }
+
+      const message = redactMessage(
+        error instanceof Error
+          ? error.message
+          : String(error),
+      );
+
+      lastError = classifyError(0, message);
+
+      attempts.push({
+        provider: 'gemini',
+        model,
+        status: 0,
+        message,
+      });
+
+      /*
+       * Netzwerkfehler führen nicht zu einem
+       * automatischen Wechsel auf ein anderes Modell.
+       */
+
+      throw new AiError(
+        `Die Verbindung zur Gemini-Bildanalyse ist fehlgeschlagen: ${message}`,
+        lastError,
+        'gemini',
+        attempts,
+      );
+    }
+  }
+
+  throw new AiError(
+    'Keines der freigegebenen Gemini-Bildmodelle konnte verwendet werden.',
+    lastError,
+    'gemini',
+    attempts,
+  );
 }
 
 /* =========================================================
