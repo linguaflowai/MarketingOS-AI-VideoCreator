@@ -7,7 +7,6 @@ import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.media3.effect.CanvasOverlay
-import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -98,22 +97,20 @@ internal class AnimatedSceneTextOverlay(
         val panelWidth = width - horizontalMargin * 2f
         val innerPadding = 42f * scaleFactor
         val textMaxWidth = panelWidth - innerPadding * 2f
-
         val maxPanelHeight = height * 0.42f
 
         val baseTitleSize = 68f * scaleFactor
         val baseSubtitleSize = 43f * scaleFactor
 
-        val titleLines: List<String>
-        val subtitleLines: List<String>
-
         var titleSize = baseTitleSize
         var subtitleSize = baseSubtitleSize
 
-        var titleLineHeight: Float
-        var subtitleLineHeight: Float
+        var titleLines: List<String> = emptyList()
+        var subtitleLines: List<String> = emptyList()
 
-        var contentHeight: Float
+        var titleLineHeight = 0f
+        var subtitleLineHeight = 0f
+        var contentHeight = 0f
 
         /*
          * Die Schrift wird schrittweise verkleinert, bis der gesamte
@@ -249,8 +246,8 @@ internal class AnimatedSceneTextOverlay(
         val left = horizontalMargin
         val right = width - horizontalMargin
 
-        // Die Karte sitzt mittig statt am unteren Bildrand festzukleben.
-        val centerY = height * 0.68f
+        // Freischwebende Karte, horizontal und vertikal ausgerichtet.
+        val centerY = height * 0.62f
         val top = centerY - panelHeight / 2f
         val bottom = centerY + panelHeight / 2f
 
