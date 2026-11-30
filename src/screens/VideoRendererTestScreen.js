@@ -18,6 +18,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import {
   createVideoFromImage,
   createVideoFromImages,
+  createVideoFromImagesWithText,
   saveVideoToDownloads,
 } from '../services/video/videoRenderer';
 
@@ -61,15 +62,27 @@ function getName(uri) {
   }
 }
 
+function createEmptySceneText(index) {
+  return {
+    title: '',
+    subtitle: '',
+    label: `Szene ${index + 1}`,
+  };
+}
+
 export default function VideoRendererTestScreen({ onBack }) {
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
   const [selectedImages, setSelectedImages] = useState([]);
+  const [sceneTexts, setSceneTexts] = useState([]);
+
   const [duration, setDuration] = useState('4');
   const [format, setFormat] = useState('portrait');
+
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [outputPath, setOutputPath] = useState('');
   const [savedPath, setSavedPath] = useState('');
 
@@ -82,7 +95,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     const fileUris = await SAF.readDirectoryAsync(uri);
 
     const results = await Promise.all(
-      fileUris.map(async (fileUri) => {
+      fileUris.map(async fileUri => {
         try {
           const info = await FileSystem.getInfoAsync(fileUri);
           const fileName = getName(fileUri);
@@ -96,6 +109,7 @@ export default function VideoRendererTestScreen({ onBack }) {
           }
 
           const lowerName = fileName.toLowerCase();
+
           const isImage = IMAGE_EXTENSIONS.some(
             extension => lowerName.endsWith(extension)
           );
@@ -130,6 +144,7 @@ export default function VideoRendererTestScreen({ onBack }) {
     setLoading(true);
     setEntries([]);
     setSelectedImages([]);
+    setSceneTexts([]);
     setOutputPath('');
     setSavedPath('');
 
@@ -137,6 +152,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       const validEntries = await readFolderEntries(uri);
 
       setEntries(validEntries);
+
       setFolderStack(previous => [
         ...previous,
         { uri, name },
@@ -200,6 +216,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     setFolderStack(newStack);
     setSelectedImages([]);
+    setSceneTexts([]);
     setOutputPath('');
     setSavedPath('');
 
@@ -227,11 +244,15 @@ export default function VideoRendererTestScreen({ onBack }) {
     setSavedPath('');
 
     setSelectedImages(previous => {
-      const exists = previous.some(
+      const existingIndex = previous.findIndex(
         item => item.uri === entry.uri
       );
 
-      if (exists) {
+      if (existingIndex !== -1) {
+        setSceneTexts(current =>
+          current.filter((_, index) => index !== existingIndex)
+        );
+
         return previous.filter(
           item => item.uri !== entry.uri
         );
@@ -242,11 +263,30 @@ export default function VideoRendererTestScreen({ onBack }) {
           'Maximal 8 Bilder',
           'Für ein Video kannst du bis zu acht Screenshots auswählen.'
         );
+
         return previous;
       }
 
+      setSceneTexts(current => [
+        ...current,
+        createEmptySceneText(current.length),
+      ]);
+
       return [...previous, entry];
     });
+  }
+
+  function updateSceneText(index, field, value) {
+    setSceneTexts(previous =>
+      previous.map((scene, sceneIndex) =>
+        sceneIndex === index
+          ? { ...scene, [field]: value }
+          : scene
+      )
+    );
+
+    setOutputPath('');
+    setSavedPath('');
   }
 
   function selectFormat(formatId) {
@@ -255,13 +295,13 @@ export default function VideoRendererTestScreen({ onBack }) {
     setSavedPath('');
   }
 
-  async function createMultiImageVideo() {
+  function validateVideoSettings() {
     if (selectedImages.length === 0) {
       Alert.alert(
         'Keine Screenshots',
         'Bitte wähle zuerst deine Screenshots aus.'
       );
-      return;
+      return false;
     }
 
     const seconds = Number(duration);
@@ -275,7 +315,7 @@ export default function VideoRendererTestScreen({ onBack }) {
         'Ungültige Dauer',
         'Bitte gib eine Dauer zwischen 2 und 15 Sekunden pro Screenshot ein.'
       );
-      return;
+      return false;
     }
 
     const selectedFormat = VIDEO_FORMATS.find(
@@ -286,6 +326,60 @@ export default function VideoRendererTestScreen({ onBack }) {
       Alert.alert(
         'Ungültiges Format',
         'Bitte wähle ein gültiges Videoformat.'
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  async function createMultiImageVideo() {
+    if (!validateVideoSettings()) return;
+
+    setCreating(true);
+    setOutputPath('');
+    setSavedPath('');
+
+    try {
+      const imageUris = selectedImages.map(
+        item => item.uri
+      );
+
+      const result = await createVideoFromImages(
+        imageUris,
+        Number(duration),
+        format
+      );
+
+      setOutputPath(result);
+
+      Alert.alert(
+        'Mehrbild-Video erstellt',
+        `Dein Video mit ${selectedImages.length} Screenshots wurde erstellt.\n\nDauer: ${totalDuration} Sekunden`
+      );
+    } catch (error) {
+      Alert.alert(
+        'Videoerstellung fehlgeschlagen',
+        error?.message || 'Unbekannter Fehler'
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function createTextAnimatedVideo() {
+    if (!validateVideoSettings()) return;
+
+    const hasAnyText = sceneTexts.some(
+      scene =>
+        scene.title.trim() !== '' ||
+        scene.subtitle.trim() !== ''
+    );
+
+    if (!hasAnyText) {
+      Alert.alert(
+        'Keine Szenentexte',
+        'Gib mindestens für eine Szene eine Überschrift oder einen Untertitel ein.'
       );
       return;
     }
@@ -299,17 +393,23 @@ export default function VideoRendererTestScreen({ onBack }) {
         item => item.uri
       );
 
-      const result = await createVideoFromImages(
+      const texts = selectedImages.map((_, index) => ({
+        title: sceneTexts[index]?.title || '',
+        subtitle: sceneTexts[index]?.subtitle || '',
+      }));
+
+      const result = await createVideoFromImagesWithText(
         imageUris,
-        seconds,
-        format
+        Number(duration),
+        format,
+        texts
       );
 
       setOutputPath(result);
 
       Alert.alert(
-        'Mehrbild-Video erstellt',
-        `Dein Video mit ${selectedImages.length} Screenshots wurde erstellt.\n\nFormat: ${selectedFormat.title}\nAuflösung: ${selectedFormat.resolution}\nDauer: ${totalDuration} Sekunden`
+        'Animiertes Textvideo erstellt',
+        `Dein Video mit ${selectedImages.length} Szenen wurde erstellt.\n\nDie Texte wurden als animierte Ebenen eingefügt.\nDauer: ${totalDuration} Sekunden`
       );
     } catch (error) {
       Alert.alert(
@@ -393,7 +493,8 @@ export default function VideoRendererTestScreen({ onBack }) {
     } catch (error) {
       Alert.alert(
         'Export fehlgeschlagen',
-        error?.message || 'Die MP4-Datei konnte nicht gespeichert werden.'
+        error?.message ||
+          'Die MP4-Datei konnte nicht gespeichert werden.'
       );
     } finally {
       setSaving(false);
@@ -417,6 +518,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             ? openFolder(entry)
             : toggleImage(entry)
         }
+        disabled={loading || creating || saving}
       >
         {entry.isDirectory ? (
           <View style={styles.folderIcon}>
@@ -450,6 +552,77 @@ export default function VideoRendererTestScreen({ onBack }) {
       </Pressable>
     );
 }
+  function renderSceneTextEditor(scene, index) {
+    const image = selectedImages[index];
+
+    return (
+      <View
+        key={image?.uri || `scene-${index}`}
+        style={styles.sceneEditor}
+      >
+        <View style={styles.sceneHeader}>
+          <Text style={styles.sceneNumber}>
+            SZENE {index + 1}
+          </Text>
+
+          <Text style={styles.sceneImageName} numberOfLines={1}>
+            {image?.name || 'Screenshot'}
+          </Text>
+        </View>
+
+        {image && (
+          <Image
+            source={{ uri: image.uri }}
+            style={styles.scenePreview}
+            resizeMode="contain"
+          />
+        )}
+
+        <Text style={styles.sceneFieldLabel}>
+          Überschrift
+        </Text>
+
+        <TextInput
+          style={styles.sceneInput}
+          value={scene.title}
+          onChangeText={value =>
+            updateSceneText(index, 'title', value)
+          }
+          placeholder="Kurze aufmerksamkeitsstarke Überschrift"
+          placeholderTextColor="#8291A8"
+          maxLength={100}
+          editable={!creating && !saving}
+        />
+
+        <Text style={styles.sceneFieldLabel}>
+          Untertitel
+        </Text>
+
+        <TextInput
+          style={[
+            styles.sceneInput,
+            styles.sceneSubtitleInput,
+          ]}
+          value={scene.subtitle}
+          onChangeText={value =>
+            updateSceneText(index, 'subtitle', value)
+          }
+          placeholder="Ergänzender Text für diese Szene"
+          placeholderTextColor="#8291A8"
+          maxLength={180}
+          multiline
+          numberOfLines={2}
+          textAlignVertical="top"
+          editable={!creating && !saving}
+        />
+
+        <Text style={styles.sceneHint}>
+          Der Text erscheint als animierte Einblendung über dem Screenshot.
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView
       style={styles.container}
@@ -458,6 +631,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
           <Pressable
@@ -472,7 +646,8 @@ export default function VideoRendererTestScreen({ onBack }) {
           </Text>
 
           <Text style={styles.subtitle}>
-            Erstelle animierte Videos aus deinen App-Screenshots.
+            Erstelle dynamische Videos aus deinen App-Screenshots
+            mit Kamerabewegungen und animierten Textebenen.
           </Text>
         </View>
 
@@ -502,6 +677,7 @@ export default function VideoRendererTestScreen({ onBack }) {
               <Text style={styles.folderLabel}>
                 Aktueller Ordner
               </Text>
+
               <Text style={styles.folderName}>
                 {currentFolder.name}
               </Text>
@@ -549,6 +725,24 @@ export default function VideoRendererTestScreen({ onBack }) {
             <Text style={styles.selectionCount}>
               {selectedImages.length} von 8 Bildern ausgewählt
             </Text>
+
+            {selectedImages.length > 0 && (
+              <View style={styles.orderBox}>
+                <Text style={styles.orderTitle}>
+                  Deine ausgewählte Reihenfolge
+                </Text>
+
+                {selectedImages.map((image, index) => (
+                  <Text
+                    key={image.uri}
+                    style={styles.orderItem}
+                    numberOfLines={1}
+                  >
+                    {index + 1}. {image.name}
+                  </Text>
+                ))}
+              </View>
+            )}
           </View>
         )}
 
@@ -559,9 +753,8 @@ export default function VideoRendererTestScreen({ onBack }) {
             </Text>
 
             <Text style={styles.description}>
-              Wähle das Zielformat für dein Video.
-              Die Screenshots werden passend skaliert,
-              ohne Inhalte abzuschneiden.
+              Wähle das Zielformat. Die Screenshots werden passend
+              skaliert, ohne Inhalte abzuschneiden.
             </Text>
 
             {VIDEO_FORMATS.map(item => {
@@ -587,9 +780,11 @@ export default function VideoRendererTestScreen({ onBack }) {
                     <Text style={styles.formatTitle}>
                       {item.title}
                     </Text>
+
                     <Text style={styles.formatDescription}>
                       {item.description}
                     </Text>
+
                     <Text style={styles.formatResolution}>
                       {item.resolution}
                     </Text>
@@ -603,13 +798,29 @@ export default function VideoRendererTestScreen({ onBack }) {
         {selectedImages.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              4. Animiertes Mehrbild-Video
+              4. Animierte Texte pro Szene
             </Text>
 
             <Text style={styles.description}>
-              Jeder Screenshot erhält eine langsame Zoom- und
-              Kamerabewegung. Deine Originalbilder werden dabei
-              nicht verändert.
+              Gib für jeden Screenshot eine eigene Überschrift
+              und einen Untertitel ein. Die Texte werden passend
+              zur Reihenfolge deiner Bilder eingeblendet.
+              Du kannst einzelne Felder leer lassen.
+            </Text>
+
+            {sceneTexts.map(renderSceneTextEditor)}
+          </View>
+        )}
+
+        {selectedImages.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              5. Video erstellen
+            </Text>
+
+            <Text style={styles.description}>
+              Jeder Screenshot erhält eine eigene Kamerabewegung.
+              Beim Textvideo kommen animierte Texteinblendungen hinzu.
             </Text>
 
             <Text style={styles.inputLabel}>
@@ -635,29 +846,46 @@ export default function VideoRendererTestScreen({ onBack }) {
               <Text style={styles.durationLabel}>
                 Voraussichtliche Videodauer
               </Text>
+
               <Text style={styles.durationValue}>
                 {totalDuration} Sekunden
               </Text>
+
               <Text style={styles.durationNote}>
-                {selectedImages.length} Screenshots × {Number(duration) || 0} Sekunden
+                {selectedImages.length} Screenshots ×{' '}
+                {Number(duration) || 0} Sekunden
               </Text>
             </View>
 
             <Pressable
               style={[
                 styles.primaryButton,
+                styles.textVideoButton,
                 (creating || saving) && styles.disabledButton,
               ]}
-              onPress={createMultiImageVideo}
+              onPress={createTextAnimatedVideo}
               disabled={creating || saving}
             >
               {creating ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.primaryButtonText}>
-                  Animiertes Mehrbild-Video erstellen
+                  Video mit animierten Texten erstellen
                 </Text>
               )}
+            </Pressable>
+
+            <Pressable
+              style={[
+                styles.secondaryButton,
+                (creating || saving) && styles.disabledButton,
+              ]}
+              onPress={createMultiImageVideo}
+              disabled={creating || saving}
+            >
+              <Text style={styles.secondaryButtonText}>
+                Video ohne Texte erstellen
+              </Text>
             </Pressable>
 
             <Pressable
@@ -689,7 +917,9 @@ export default function VideoRendererTestScreen({ onBack }) {
                     saving && styles.disabledButton,
                   ]}
                   onPress={exportVideoToDownloads}
-                  disabled={saving || creating || savedPath !== ''}
+                  disabled={
+                    saving || creating || savedPath !== ''
+                  }
                 >
                   {saving ? (
                     <ActivityIndicator color="#FFFFFF" />
@@ -707,9 +937,11 @@ export default function VideoRendererTestScreen({ onBack }) {
                     <Text style={styles.savedTitle}>
                       Dauerhaft gespeichert
                     </Text>
+
                     <Text style={styles.savedPath}>
                       Downloads/MarketingOS AI
                     </Text>
+
                     <Text style={styles.savedUri}>
                       {savedPath}
                     </Text>
@@ -813,6 +1045,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  textVideoButton: {
+    backgroundColor: '#7651C9',
+  },
   secondaryButton: {
     minHeight: 45,
     backgroundColor: '#17243A',
@@ -829,6 +1064,7 @@ const styles = StyleSheet.create({
     color: '#A9CFFF',
     fontSize: 13,
     fontWeight: '600',
+    textAlign: 'center',
   },
   disabledButton: {
     opacity: 0.6,
@@ -922,6 +1158,25 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 12,
   },
+  orderBox: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#12243B',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2A4567',
+  },
+  orderTitle: {
+    color: '#B9D7FF',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  orderItem: {
+    color: '#D9E7F8',
+    fontSize: 12,
+    lineHeight: 19,
+  },
   formatOption: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -971,6 +1226,62 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     marginTop: 4,
+  },
+  sceneEditor: {
+    backgroundColor: '#17243A',
+    borderWidth: 1,
+    borderColor: '#304562',
+    borderRadius: 13,
+    padding: 12,
+    marginBottom: 13,
+  },
+  sceneHeader: {
+    marginBottom: 10,
+  },
+  sceneNumber: {
+    color: '#85B9FF',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  sceneImageName: {
+    color: '#B8C7DB',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  scenePreview: {
+    width: '100%',
+    height: 150,
+    backgroundColor: '#0A1322',
+    borderRadius: 9,
+    marginBottom: 12,
+  },
+  sceneFieldLabel: {
+    color: '#D6E0EF',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 6,
+    marginTop: 5,
+  },
+  sceneInput: {
+    color: '#FFFFFF',
+    backgroundColor: '#0D192A',
+    borderColor: '#344967',
+    borderWidth: 1,
+    borderRadius: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    fontSize: 13,
+    minHeight: 44,
+  },
+  sceneSubtitleInput: {
+    minHeight: 68,
+  },
+  sceneHint: {
+    color: '#8298B5',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 7,
   },
   inputLabel: {
     color: '#D6E0EF',
