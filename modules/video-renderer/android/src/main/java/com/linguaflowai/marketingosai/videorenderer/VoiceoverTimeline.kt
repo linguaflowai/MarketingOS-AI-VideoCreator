@@ -1,6 +1,7 @@
 package com.linguaflowai.marketingosai.videorenderer
 
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -19,6 +20,8 @@ import java.io.RandomAccessFile
 @UnstableApi
 internal object VoiceoverTimeline {
 
+    private const val TAG = "VoiceoverTimeline"
+
     data class SceneAudio(
         val sceneIndex: Int,
         val file: File
@@ -36,6 +39,10 @@ internal object VoiceoverTimeline {
 
         require(secondsPerScene in 2..15) {
             "Die Szenendauer muss zwischen 2 und 15 Sekunden liegen."
+        }
+
+        require(sceneAudios.isNotEmpty()) {
+            "Es wurden keine erzeugten Sprachdateien übergeben."
         }
 
         require(
@@ -60,38 +67,56 @@ internal object VoiceoverTimeline {
             it.sceneIndex
         }
 
-        val builder = EditedMediaItemSequence.Builder(
-            setOf(C.TRACK_TYPE_AUDIO)
-        )
-
-        builder.experimentalSetForceAudioTrack(true)
+        val builder = try {
+            EditedMediaItemSequence.Builder(
+                setOf(C.TRACK_TYPE_AUDIO)
+            ).experimentalSetForceAudioTrack(true)
+        } catch (error: Exception) {
+            throw stageError(
+                "AUDIO-BUILDER INITIALISIEREN",
+                error
+            )
+        }
 
         val sceneDurationUs = secondsPerScene * 1_000_000L
         val sceneDurationMs = secondsPerScene * 1000L
 
+        var addedMediaItems = 0
+
         for (sceneIndex in 0 until sceneCount) {
 
+            val sceneNumber = sceneIndex + 1
             val sceneAudio = audioByScene[sceneIndex]
 
             if (sceneAudio == null) {
-                builder.addGap(sceneDurationUs)
+
+                try {
+                    builder.addGap(sceneDurationUs)
+                } catch (error: Exception) {
+                    throw stageError(
+                        "STILLE FÜR SZENE $sceneNumber HINZUFÜGEN",
+                        error
+                    )
+                }
+
                 continue
             }
 
             val audioDurationMs = try {
                 readWavDurationMs(sceneAudio.file)
             } catch (error: Exception) {
-                throw IllegalStateException(
-                    "WAV-Prüfung fehlgeschlagen: Szene ${sceneIndex + 1}, " +
-                        "Datei ${sceneAudio.file.name}: " +
-                        (error.message ?: error.javaClass.simpleName),
+                throw stageError(
+                    "WAV-DAUER LESEN – SZENE $sceneNumber – " +
+                        sceneAudio.file.name,
                     error
                 )
             }
 
-            require(audioDurationMs > 0L) {
-                "Die WAV-Datei für Szene ${sceneIndex + 1} " +
-                    "enthält keine gültige Audiodauer."
+            if (audioDurationMs <= 0L) {
+                throw IllegalStateException(
+                    "WAV-DAUER UNGÜLTIG – SZENE $sceneNumber – " +
+                        "Ermittelte Dauer: $audioDurationMs ms"
+                )
             }
 
             val usableDurationMs = minOf(
@@ -99,37 +124,93 @@ internal object VoiceoverTimeline {
                 sceneDurationMs
             )
 
-            val mediaItem = MediaItem.Builder()
-                .setUri(Uri.fromFile(sceneAudio.file))
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(0L)
-                        .setEndPositionMs(usableDurationMs)
-                        .build()
-                )
-                .build()
+            val mediaItem = try {
 
-            builder.addItem(
+                MediaItem.Builder()
+                    .setUri(Uri.fromFile(sceneAudio.file))
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(0L)
+                            .setEndPositionMs(usableDurationMs)
+                            .build()
+                    )
+                    .build()
+
+            } catch (error: Exception) {
+                throw stageError(
+                    "MEDIA ITEM ERSTELLEN – SZENE $sceneNumber",
+                    error
+                )
+            }
+
+            val editedMediaItem = try {
+
                 EditedMediaItem.Builder(mediaItem)
                     .build()
-            )
+
+            } catch (error: Exception) {
+                throw stageError(
+                    "EDITED MEDIA ITEM ERSTELLEN – SZENE $sceneNumber",
+                    error
+                )
+            }
+
+            try {
+
+                builder.addItem(editedMediaItem)
+                addedMediaItems++
+
+            } catch (error: Exception) {
+                throw stageError(
+                    "AUDIO-ELEMENT HINZUFÜGEN – SZENE $sceneNumber",
+                    error
+                )
+            }
 
             val remainingDurationMs =
                 sceneDurationMs - usableDurationMs
 
             if (remainingDurationMs > 0L) {
-                builder.addGap(remainingDurationMs * 1000L)
+
+                try {
+
+                    builder.addGap(
+                        remainingDurationMs * 1000L
+                    )
+
+                } catch (error: Exception) {
+                    throw stageError(
+                        "RESTSTILLE HINZUFÜGEN – SZENE $sceneNumber",
+                        error
+                    )
+                }
             }
         }
 
-        return builder.build()
+        if (addedMediaItems == 0) {
+            throw IllegalStateException(
+                "AUDIO-SEQUENZ ENTHÄLT KEIN MEDIENELEMENT. " +
+                    "Szenen: $sceneCount, Sprachdateien: ${sceneAudios.size}"
+            )
+        }
+
+        return try {
+
+            builder.build()
+
+        } catch (error: Exception) {
+            throw stageError(
+                "MEDIA3 AUDIO-SEQUENZ BUILD – " +
+                    "Medienelemente: $addedMediaItems, " +
+                    "Sprachdateien: ${sceneAudios.size}, " +
+                    "Szenen: $sceneCount",
+                error
+            )
+        }
     }
 
     /**
      * Liest die Dauer einer PCM-WAV-Datei direkt aus dem RIFF-Header.
-     *
-     * Die TTS-Dateien werden nicht verändert.
-     * Es wird ausschließlich die Dauer aus den WAV-Metadaten berechnet.
      */
     private fun readWavDurationMs(file: File): Long {
 
@@ -185,6 +266,7 @@ internal object VoiceoverTimeline {
                 when (chunkId) {
 
                     "fmt " -> {
+
                         if (chunkSize < 16L) {
                             throw IllegalStateException(
                                 "Der WAV-Format-Chunk ist ungültig."
@@ -223,6 +305,26 @@ internal object VoiceoverTimeline {
 
             return (dataSize * 1000L) / byteRate
         }
+    }
+
+    private fun stageError(
+        stage: String,
+        error: Exception
+    ): IllegalStateException {
+
+        val originalMessage = error.message
+            ?: error.javaClass.name
+
+        Log.e(
+            TAG,
+            "$stage: $originalMessage",
+            error
+        )
+
+        return IllegalStateException(
+            "$stage: $originalMessage",
+            error
+        )
     }
 
     private fun readFourCC(
