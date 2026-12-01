@@ -226,6 +226,163 @@ export async function createVideoFromImagesWithTextAndBanner(
   }
 }
 
+/**
+ * Erstellt ein Mehrbild-Video mit animierten Szenentexten
+ * und einer synchronisierten Android-TTS-Sprachaufnahme.
+ *
+ * Für jede Szene wird der zugehörige voiceText verwendet.
+ * Die Reihenfolge der Sprechtexte entspricht der Bildreihenfolge.
+ */
+export async function createVideoFromImagesWithTextAndVoiceover(
+  imageUris: string[],
+  secondsPerImage: number,
+  format: VideoFormat,
+  sceneTexts: VideoSceneText[],
+  languageTag: string
+): Promise<string> {
+  if (Platform.OS !== 'android') {
+    throw new Error(
+      'Die Sprachaufnahme beim Rendern ist derzeit nur für Android verfügbar.'
+    );
+  }
+
+  validateImages(imageUris);
+  validateDuration(secondsPerImage);
+  validateFormat(format);
+  validateSceneTexts(sceneTexts, imageUris.length);
+
+  validateLanguageTag(languageTag);
+  validateVoiceTexts(sceneTexts);
+
+  const titles = sceneTexts.map(scene =>
+    typeof scene?.title === 'string'
+      ? scene.title.trim()
+      : ''
+  );
+
+  const subtitles = sceneTexts.map(scene =>
+    typeof scene?.subtitle === 'string'
+      ? scene.subtitle.trim()
+      : ''
+  );
+
+  const voiceTexts = sceneTexts.map(scene =>
+    String(scene?.voiceText || '').trim()
+  );
+
+  try {
+    const outputPath =
+      await VideoRenderer.createVideoFromImagesWithTextAndVoiceover(
+        imageUris,
+        secondsPerImage,
+        format,
+        titles,
+        subtitles,
+        voiceTexts,
+        languageTag.trim()
+      );
+
+    if (!outputPath) {
+      throw new Error(
+        'Es wurde keine Videodatei mit Sprachaufnahme erstellt.'
+      );
+    }
+
+    return outputPath;
+  } catch (error) {
+    console.error(
+      '[VideoRenderer Voiceover]',
+      error
+    );
+
+    throw error;
+  }
+}
+
+/**
+ * Erstellt ein Mehrbild-Video mit animierten Szenentexten,
+ * synchronisierter Android-TTS-Sprachaufnahme und Banner-Endkarte.
+ *
+ * Das Banner wird als Endkarte angehängt.
+ * Die Sprachaufnahme wird den Screenshot-Szenen zugeordnet.
+ */
+export async function createVideoFromImagesWithTextBannerAndVoiceover(
+  imageUris: string[],
+  secondsPerImage: number,
+  format: VideoFormat,
+  sceneTexts: VideoSceneText[],
+  bannerUri: string,
+  languageTag: string
+): Promise<string> {
+  if (Platform.OS !== 'android') {
+    throw new Error(
+      'Die Sprachaufnahme beim Rendern ist derzeit nur für Android verfügbar.'
+    );
+  }
+
+  validateImages(imageUris);
+  validateDuration(secondsPerImage);
+  validateFormat(format);
+  validateSceneTexts(sceneTexts, imageUris.length);
+
+  if (
+    typeof bannerUri !== 'string' ||
+    !bannerUri.trim()
+  ) {
+    throw new Error(
+      'Es wurde kein gültiges Banner für die Endkarte ausgewählt.'
+    );
+  }
+
+  validateLanguageTag(languageTag);
+  validateVoiceTexts(sceneTexts);
+
+  const titles = sceneTexts.map(scene =>
+    typeof scene?.title === 'string'
+      ? scene.title.trim()
+      : ''
+  );
+
+  const subtitles = sceneTexts.map(scene =>
+    typeof scene?.subtitle === 'string'
+      ? scene.subtitle.trim()
+      : ''
+  );
+
+  const voiceTexts = sceneTexts.map(scene =>
+    String(scene?.voiceText || '').trim()
+  );
+
+  try {
+    const outputPath =
+      await VideoRenderer.createVideoFromImagesWithTextBannerAndVoiceover(
+        imageUris,
+        secondsPerImage,
+        format,
+        titles,
+        subtitles,
+        bannerUri,
+        voiceTexts,
+        languageTag.trim()
+      );
+
+    if (!outputPath) {
+      throw new Error(
+        'Es wurde keine Videodatei mit Sprachaufnahme und Banner erstellt.'
+      );
+    }
+
+    return outputPath;
+  } catch (error) {
+    console.error(
+      '[VideoRenderer Banner Voiceover]',
+      error
+    );
+
+    throw error;
+  }
+}
+
 export async function saveVideoToDownloads(
   videoPath: string
 ): Promise<string> {
@@ -327,6 +484,35 @@ function validateSceneTexts(
   if (sceneTexts.length !== expectedCount) {
     throw new Error(
       'Für jeden Screenshot muss genau ein Szenentext vorhanden sein.'
+    );
+  }
+}
+
+function validateVoiceTexts(
+  sceneTexts: VideoSceneText[]
+): void {
+  const missingIndex = sceneTexts.findIndex(
+    scene =>
+      typeof scene?.voiceText !== 'string' ||
+      !scene.voiceText.trim()
+  );
+
+  if (missingIndex !== -1) {
+    throw new Error(
+      `Für Szene ${missingIndex + 1} fehlt der Sprechtext.`
+    );
+  }
+}
+
+function validateLanguageTag(languageTag: string): void {
+  if (
+    typeof languageTag !== 'string' ||
+    !/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(
+      languageTag.trim()
+    )
+  ) {
+    throw new Error(
+      'Der erkannte Sprachcode ist ungültig. Bitte analysiere die Screenshots erneut mit Gemini.'
     );
   }
 }
