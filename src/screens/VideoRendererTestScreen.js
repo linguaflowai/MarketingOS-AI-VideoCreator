@@ -83,6 +83,11 @@ function createEmptySceneText(index) {
   return {
     title: '',
     subtitle: '',
+    description: '',
+    voiceText: '',
+    duration: 4,
+    startTime: index * 4,
+    audioAsset: null,
     label: `Szene ${index + 1}`,
   };
 }
@@ -163,7 +168,17 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
         ? scene.subtitle.trim()
         : '';
 
-    if (!title && !subtitle) {
+    const description =
+      typeof scene?.description === 'string'
+        ? scene.description.trim()
+        : '';
+
+    const voiceText =
+      typeof scene?.voiceText === 'string'
+        ? scene.voiceText.trim()
+        : '';
+
+    if (!title && !subtitle && !description && !voiceText) {
       throw new Error(
         `Für Szene ${index + 1} wurden keine Texte erstellt.`
       );
@@ -172,6 +187,11 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
     return {
       title: title.slice(0, 100),
       subtitle: subtitle.slice(0, 180),
+      description: description.slice(0, 1200),
+      voiceText: voiceText.slice(0, 700),
+      duration: 4,
+      startTime: index * 4,
+      audioAsset: null,
       label: `Szene ${index + 1}`,
     };
   });
@@ -184,7 +204,11 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
   };
 }
 
-export default function VideoRendererTestScreen({ onBack }) {
+export default function VideoRendererTestScreen({
+  onBack,
+  onProjectDataChange,
+  projectBrief = null,
+}) {
   const C = useColors();
   const styles = createStyles(C);
   const [folderStack, setFolderStack] = useState([]);
@@ -370,8 +394,7 @@ export default function VideoRendererTestScreen({ onBack }) {
 
     await loadFolder(entry.uri, entry.name);
   }
-
-  async function goBackFolder() {
+    async function goBackFolder() {
     if (folderStack.length <= 1) return;
 
     const newStack = folderStack.slice(0, -1);
@@ -418,13 +441,15 @@ export default function VideoRendererTestScreen({ onBack }) {
     if (existingIndex !== -1) {
       setSelectedImages(previous =>
         previous.filter(item => item.uri !== entry.uri)
-                 );
-
-      setSceneTexts(previous =>
-        previous.filter((_, index) => index !== existingIndex)
       );
 
+      const nextScenes = sceneTexts.filter(
+        (_, index) => index !== existingIndex
+      );
+
+      setSceneTexts(nextScenes);
       setDetectedScreenshotLanguage(null);
+      notifyProjectDataChange(nextScenes, null);
       return;
     }
 
@@ -437,27 +462,62 @@ export default function VideoRendererTestScreen({ onBack }) {
       return;
     }
 
-    setSelectedImages(previous => [
-      ...previous,
-      entry,
-    ]);
+    const nextImages = [...selectedImages, entry];
+    const nextScenes = [
+      ...sceneTexts,
+      createEmptySceneText(sceneTexts.length),
+    ];
 
-    setSceneTexts(previous => [
-      ...previous,
-      createEmptySceneText(previous.length),
-    ]);
-
+    setSelectedImages(nextImages);
+    setSceneTexts(nextScenes);
     setDetectedScreenshotLanguage(null);
+
+    if (typeof onProjectDataChange === 'function') {
+      onProjectDataChange({
+        projectBrief,
+        detectedLanguage: null,
+        scenes: nextScenes,
+        screenshotUris: nextImages.map(item => item.uri),
+        screenshotNames: nextImages.map(item => item.name),
+        durationPerScene: Number(duration) || 4,
+        videoFormat: format,
+        totalDuration:
+          nextImages.length * (Number(duration) || 0),
+      });
+    }
+  }
+
+  function notifyProjectDataChange(
+    nextScenes = sceneTexts,
+    nextLanguage = detectedScreenshotLanguage,
+  ) {
+    if (typeof onProjectDataChange !== 'function') {
+      return;
+    }
+
+    onProjectDataChange({
+      projectBrief,
+      detectedLanguage: nextLanguage,
+      scenes: nextScenes,
+      screenshotUris: selectedImages.map(item => item.uri),
+      screenshotNames: selectedImages.map(item => item.name),
+      durationPerScene: Number(duration) || 4,
+      videoFormat: format,
+      totalDuration:
+        selectedImages.length * (Number(duration) || 0) +
+        (bannerUri ? BANNER_DURATION_SECONDS : 0),
+    });
   }
 
   function updateSceneText(index, field, value) {
-    setSceneTexts(previous =>
-      previous.map((scene, sceneIndex) =>
-        sceneIndex === index
-          ? { ...scene, [field]: value }
-          : scene
-      )
+    const nextScenes = sceneTexts.map((scene, sceneIndex) =>
+      sceneIndex === index
+        ? { ...scene, [field]: value }
+        : scene
     );
+
+    setSceneTexts(nextScenes);
+    notifyProjectDataChange(nextScenes);
 
     setOutputPath('');
     setSavedPath('');
@@ -467,6 +527,21 @@ export default function VideoRendererTestScreen({ onBack }) {
     setFormat(formatId);
     setOutputPath('');
     setSavedPath('');
+
+    if (typeof onProjectDataChange === 'function') {
+      onProjectDataChange({
+        projectBrief,
+        detectedLanguage: detectedScreenshotLanguage,
+        scenes: sceneTexts,
+        screenshotUris: selectedImages.map(item => item.uri),
+        screenshotNames: selectedImages.map(item => item.name),
+        durationPerScene: Number(duration) || 4,
+        videoFormat: formatId,
+        totalDuration:
+          selectedImages.length * (Number(duration) || 0) +
+          (bannerUri ? BANNER_DURATION_SECONDS : 0),
+      });
+    }
   }
 
   function validateVideoSettings() {
@@ -508,58 +583,59 @@ export default function VideoRendererTestScreen({ onBack }) {
   }
 
   async function findMatchingBanner() {
-  if (!bannerRootUri) {
-    return null;
-  }
-
-  setBannerLoading(true);
-
-  try {
-    const folderLanguage = getScreenshotLanguageFolder();
-
-    const languageCandidates = [
-      detectedScreenshotLanguage?.name,
-      detectedScreenshotLanguage?.nativeName,
-      folderLanguage,
-    ].filter(Boolean);
-
-    if (languageCandidates.length === 0) {
+    if (!bannerRootUri) {
       return null;
     }
 
-    // Ausschließlich Dateien direkt im Banner-Hauptordner lesen.
-    const bannerEntries = await readFolderEntries(bannerRootUri);
+    setBannerLoading(true);
 
-    const normalizedLanguages = new Set(
-      languageCandidates.map(normalizeFolderName)
-    );
+    try {
+      const folderLanguage = getScreenshotLanguageFolder();
 
-    // Ausschließlich JPG-Dateien mit passendem Sprachnamen zulassen.
-    const matchingBanner = bannerEntries.find(entry => {
-      if (entry.isDirectory) {
-        return false;
+      const languageCandidates = [
+        detectedScreenshotLanguage?.name,
+        detectedScreenshotLanguage?.nativeName,
+        folderLanguage,
+      ].filter(Boolean);
+
+      if (languageCandidates.length === 0) {
+        return null;
       }
 
-      if (!entry.name.toLowerCase().endsWith('.jpg')) {
-        return false;
-      }
+      // Ausschließlich Dateien direkt im Banner-Hauptordner lesen.
+      const bannerEntries = await readFolderEntries(bannerRootUri);
 
-      const languageName = entry.name.replace(/\.jpg$/i, '');
-
-      return normalizedLanguages.has(
-        normalizeFolderName(languageName)
+      const normalizedLanguages = new Set(
+        languageCandidates.map(normalizeFolderName)
       );
-    });
 
-    return matchingBanner || null;
-  } catch (error) {
-    console.error('[Banner-Suche]', error);
-    return null;
-  } finally {
-    setBannerLoading(false);
+      // Ausschließlich JPG-Dateien mit passendem Sprachnamen zulassen.
+      const matchingBanner = bannerEntries.find(entry => {
+        if (entry.isDirectory) {
+          return false;
+        }
+
+        if (!entry.name.toLowerCase().endsWith('.jpg')) {
+          return false;
+        }
+
+        const languageName = entry.name.replace(/\.jpg$/i, '');
+
+        return normalizedLanguages.has(
+          normalizeFolderName(languageName)
+        );
+      });
+
+      return matchingBanner || null;
+    } catch (error) {
+      console.error('[Banner-Suche]', error);
+      return null;
+    } finally {
+      setBannerLoading(false);
+    }
   }
-}
-    async function chooseBannerRootFolder() {
+
+  async function chooseBannerRootFolder() {
     try {
       const permission =
         await SAF.requestDirectoryPermissionsAsync();
@@ -632,13 +708,18 @@ export default function VideoRendererTestScreen({ onBack }) {
         selectedImages.length
       );
 
-      setSceneTexts(parsed.scenes);
-
-      setDetectedScreenshotLanguage({
+      const detectedLanguage = {
         name: parsed.detectedLanguage,
         nativeName: parsed.detectedLanguageNative,
         code: parsed.detectedLanguageCode,
-      });
+      };
+
+      setSceneTexts(parsed.scenes);
+      setDetectedScreenshotLanguage(detectedLanguage);
+      notifyProjectDataChange(
+        parsed.scenes,
+        detectedLanguage,
+      );
 
       setBannerUri('');
       setBannerName('');
@@ -781,8 +862,7 @@ export default function VideoRendererTestScreen({ onBack }) {
       setCreating(false);
     }
   }
-
-  async function createVideoWithoutText() {
+    async function createVideoWithoutText() {
     if (!validateVideoSettings()) return;
 
     setCreating(true);
@@ -815,7 +895,8 @@ export default function VideoRendererTestScreen({ onBack }) {
 
   async function createSingleImageTest() {
     if (selectedImages.length === 0) {
-      Alert.alert(             'Kein Screenshot',
+      Alert.alert(
+        'Kein Screenshot',
         'Bitte wähle zuerst einen Screenshot aus.'
       );
       return;
@@ -994,6 +1075,7 @@ export default function VideoRendererTestScreen({ onBack }) {
                 setDetectedScreenshotLanguage(null);
                 setOutputPath('');
                 setSavedPath('');
+                notifyProjectDataChange([], null);
               }}
             >
               <Text style={styles.secondaryButtonText}>
@@ -1124,7 +1206,8 @@ export default function VideoRendererTestScreen({ onBack }) {
           <Text style={styles.helperText}>
             Gemini analysiert die ausgewählten Original-Screenshots,
             erkennt deren tatsächliche Oberflächensprache und erstellt
-            passende Überschriften und Untertitel in dieser Sprache.
+            passende Überschriften, Untertitel, Szenenbeschreibungen
+            und Sprechtexte in dieser Sprache.
           </Text>
 
           <TouchableOpacity
@@ -1186,6 +1269,34 @@ export default function VideoRendererTestScreen({ onBack }) {
                 placeholderTextColor={C.textMuted}
                 multiline
               />
+
+              <Text style={styles.fieldLabel}>
+                Szenenbeschreibung
+              </Text>
+              <TextInput
+                style={[styles.input, styles.multilineInput]}
+                value={scene.description || ''}
+                onChangeText={value =>
+                  updateSceneText(index, 'description', value)
+                }
+                placeholder="Was zeigt diese Szene? Welche Funktion oder welcher Vorteil wird vorgestellt?"
+                placeholderTextColor={C.textMuted}
+                multiline
+              />
+
+              <Text style={styles.fieldLabel}>
+                Sprechtext für diese Szene
+              </Text>
+              <TextInput
+                style={[styles.input, styles.multilineInput]}
+                value={scene.voiceText || ''}
+                onChangeText={value =>
+                  updateSceneText(index, 'voiceText', value)
+                }
+                placeholder="Gesprochener Text für diese Szene"
+                placeholderTextColor={C.textMuted}
+                multiline
+              />
             </View>
           ))}
         </View>
@@ -1214,7 +1325,7 @@ export default function VideoRendererTestScreen({ onBack }) {
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Video mit KI-Text ohne Banner 
+              Video mit KI-Text ohne Banner erstellen
             </Text>
           </TouchableOpacity>
 
