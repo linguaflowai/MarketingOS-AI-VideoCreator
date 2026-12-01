@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   Alert,
@@ -63,7 +62,8 @@ function getDetectedVideoLanguage(detectedLanguage, fallback) {
 /*
  * Field und ChoiceList stehen bewusst außerhalb von
  * VideoStudioScreen. Dadurch bleiben ihre Komponenten-Typen
- * bei jedem Render-Durchlauf stabil.
+ * bei jedem Render-Durchlauf stabil und TextInput verliert
+ * beim Tippen nicht seinen Fokus.
  */
 
 function Field({
@@ -193,8 +193,6 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         : previous.screenshotNames,
     }));
 
-    // Ändert sich die Szenenbasis, muss ein zuvor erzeugter
-    // Social-Media-Beitrag neu erstellt werden.
     if (
       Object.prototype.hasOwnProperty.call(data, 'scenes') ||
       Object.prototype.hasOwnProperty.call(data, 'detectedLanguage')
@@ -329,8 +327,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setGeneratingPosting(false);
     }
   }
-  
-  async function saveDraft() {
+    async function saveDraft() {
     if (!title.trim()) {
       Alert.alert(
         'Projektname fehlt',
@@ -426,12 +423,16 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   if (stage === 'renderer') {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <VideoRendererTestScreen
-          onBack={() => setStage('project')}
-          onProjectDataChange={handleProjectDataChange}
-          projectBrief={createProjectBrief()}
-        />
+        {/* Eigenständiger, flexibel begrenzter Renderer-Bereich */}
+        <View style={styles.rendererContainer}>
+          <VideoRendererTestScreen
+            onBack={() => setStage('project')}
+            onProjectDataChange={handleProjectDataChange}
+            projectBrief={createProjectBrief()}
+          />
+        </View>
 
+        {/* Fester Bereich mit eigener Scroll-Funktion */}
         <ScrollView
           style={styles.projectFooter}
           contentContainerStyle={styles.projectFooterContent}
@@ -788,10 +789,19 @@ function createStyles(C) {
       fontSize: 13,
       fontWeight: '700',
     },
+
+    /*
+     * Renderer und TikTok-Footer teilen sich den Bildschirm.
+     * Der Renderer darf schrumpfen, der Footer dagegen nicht.
+     */
+    rendererContainer: {
+      flex: 1,
+      minHeight: 0,
+    },
     projectFooter: {
+      height: '42%',
       flexGrow: 0,
-      flexShrink: 1,
-      maxHeight: '48%',
+      flexShrink: 0,
       backgroundColor: C.background,
       borderTopWidth: 1,
       borderTopColor: C.cardBorder,
