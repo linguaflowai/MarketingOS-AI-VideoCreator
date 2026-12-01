@@ -46,6 +46,19 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function getDetectedVideoLanguage(detectedLanguage, fallback) {
+  if (!detectedLanguage) {
+    return fallback;
+  }
+
+  return (
+    detectedLanguage.nativeName ||
+    detectedLanguage.name ||
+    detectedLanguage.code ||
+    fallback
+  );
+}
+
 export default function VideoStudioScreen({ onBack, onSave }) {
   const C = useColors();
   const styles = createStyles(C);
@@ -65,7 +78,64 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   const [generatingPosting, setGeneratingPosting] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [rendererData, setRendererData] = useState({
+    detectedLanguage: null,
+    scenes: [],
+    screenshotUris: [],
+    screenshotNames: [],
+    durationPerScene: 4,
+    videoFormat: 'portrait',
+    totalDuration: 0,
+  });
+
   const selectedLanguage = customLanguage.trim() || language;
+
+  const detectedVideoLanguage = getDetectedVideoLanguage(
+    rendererData.detectedLanguage,
+    selectedLanguage
+  );
+
+  function createProjectBrief() {
+    return {
+      projectId,
+      title: title.trim(),
+      productName: product.trim(),
+      targetAudience: audience.trim(),
+      marketingGoal: goal,
+      visualStyle: style,
+      requestedLanguage: selectedLanguage,
+    };
+  }
+
+  function handleProjectDataChange(data) {
+    if (!data || typeof data !== 'object') {
+      return;
+    }
+
+    setRendererData(previous => ({
+      ...previous,
+      ...data,
+      scenes: Array.isArray(data.scenes)
+        ? data.scenes
+        : previous.scenes,
+      screenshotUris: Array.isArray(data.screenshotUris)
+        ? data.screenshotUris
+        : previous.screenshotUris,
+      screenshotNames: Array.isArray(data.screenshotNames)
+        ? data.screenshotNames
+        : previous.screenshotNames,
+    }));
+
+    // Ändert sich die Szenenbasis, muss ein zuvor erzeugter
+    // Social-Media-Beitrag neu erstellt werden.
+    if (
+      Object.prototype.hasOwnProperty.call(data, 'scenes') ||
+      Object.prototype.hasOwnProperty.call(data, 'detectedLanguage')
+    ) {
+      setPostingText('');
+      setHashtags('');
+    }
+  }
 
   function startRenderer() {
     if (!title.trim()) {
@@ -78,7 +148,18 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       return;
     }
 
-    setProjectId(createId());
+    const nextProjectId = createId();
+
+    setProjectId(nextProjectId);
+    setRendererData({
+      detectedLanguage: null,
+      scenes: [],
+      screenshotUris: [],
+      screenshotNames: [],
+      durationPerScene: 4,
+      videoFormat: 'portrait',
+      totalDuration: 0,
+    });
     setPostingText('');
     setHashtags('');
     setStage('renderer');
@@ -90,6 +171,18 @@ export default function VideoStudioScreen({ onBack, onSave }) {
     setGeneratingPosting(true);
 
     try {
+      const sceneContext = rendererData.scenes
+        .map((scene, index) => {
+          return [
+            `Szene ${index + 1}:`,
+            `Überschrift: ${scene.title || ''}`,
+            `Untertitel: ${scene.subtitle || ''}`,
+            `Beschreibung: ${scene.description || ''}`,
+            `Sprechtext: ${scene.voiceText || ''}`,
+          ].join('\n');
+        })
+        .join('\n\n');
+
       const result = await generateText({
         kind: 'script',
         temperature: 0.7,
@@ -103,20 +196,24 @@ export default function VideoStudioScreen({ onBack, onSave }) {
               'Die gesamte Beschreibung und alle Hashtags müssen in der ausdrücklich angegebenen Videosprache geschrieben sein. ' +
               'Verwende keine Sprache des Geräts, sofern sie nicht der Videosprache entspricht. ' +
               'Markennamen und etablierte internationale Hashtags dürfen unverändert bleiben. ' +
+              'Nutze die gelieferten Szeneninformationen als Grundlage. ' +
+              'Erfinde keine Funktionen, Eigenschaften oder Produktversprechen. ' +
               'Antworte ausschließlich als JSON: ' +
               '{"description":"Beitragstext","hashtags":["#Beispiel1","#Beispiel2"]}.',
           },
           {
             role: 'user',
             content:
-              `Videosprache: ${selectedLanguage}\n` +
+              `Videosprache: ${detectedVideoLanguage}\n` +
               `Projekt: ${title.trim()}\n` +
               `Produkt/App: ${product.trim()}\n` +
               `Zielgruppe: ${audience.trim() || 'Allgemeine Zielgruppe'}\n` +
               `Marketingziel: ${goal}\n` +
               `Videostil: ${style}\n\n` +
+              `Szeneninhalte:\n${sceneContext || 'Noch keine Szenendaten vorhanden.'}\n\n` +
               'Schreibe eine natürliche, aufmerksamkeitsstarke TikTok-Beschreibung ' +
               'mit einer passenden Handlungsaufforderung und 5 bis 10 relevanten Hashtags. ' +
+              'Die Sprache muss der erkannten Screenshot-Sprache entsprechen. ' +
               'Keine unbelegten Produktversprechen.',
           },
         ],
@@ -143,7 +240,9 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setPostingText(parsed.description.trim());
       setHashtags(
         Array.isArray(parsed.hashtags)
-          ? parsed.hashtags.filter(item => typeof item === 'string').join(' ')
+          ? parsed.hashtags
+              .filter(item => typeof item === 'string')
+              .join(' ')
           : ''
       );
     } catch (error) {
@@ -173,17 +272,24 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         id: projectId,
         title: title.trim(),
         platform: 'TikTok',
-        format: '9:16',
+        format: rendererData.videoFormat || 'portrait',
         script: '',
-        scenes: [],
+        scenes: rendererData.scenes || [],
         product: product.trim(),
         audience: audience.trim(),
-        language: selectedLanguage,
+        language: detectedVideoLanguage,
+        requestedLanguage: selectedLanguage,
+        detectedLanguage: rendererData.detectedLanguage,
+        screenshotUris: rendererData.screenshotUris || [],
+        screenshotNames: rendererData.screenshotNames || [],
+        durationPerScene: rendererData.durationPerScene || 4,
+        totalDuration: rendererData.totalDuration || 0,
         goal,
         style,
+        projectBrief: createProjectBrief(),
         posting: {
           platform: 'TikTok',
-          language: selectedLanguage,
+          language: detectedVideoLanguage,
           description: postingText,
           hashtags: hashtags.trim(),
         },
@@ -199,7 +305,10 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
       if (onSave) onSave(draft);
 
-      Alert.alert('Gespeichert', 'Dein Videoprojekt und der TikTok-Beitrag wurden gespeichert.');
+      Alert.alert(
+        'Gespeichert',
+        'Dein Videoprojekt mit Szenen, Screenshot-Daten und TikTok-Beitrag wurde gespeichert.'
+      );
     } catch (error) {
       Alert.alert(
         'Speichern fehlgeschlagen',
@@ -266,20 +375,31 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       <SafeAreaView style={styles.safeArea}>
         <VideoRendererTestScreen
           onBack={() => setStage('project')}
+          onProjectDataChange={handleProjectDataChange}
+          projectBrief={createProjectBrief()}
         />
+
         <View style={styles.projectFooter}>
           <Text style={styles.footerTitle}>TikTok-Beitrag</Text>
           <Text style={styles.footerHint}>
-            Videosprache: {selectedLanguage}. Erstelle nach der Videoanalyse den passenden Beitrag.
+            Videosprache: {detectedVideoLanguage}.
+            {rendererData.scenes.length > 0
+              ? ` ${rendererData.scenes.length} Szenen wurden übernommen.`
+              : ' Erstelle zuerst die Szenenanalyse.'}
           </Text>
 
           <TouchableOpacity
             style={styles.primaryButton}
             onPress={generateTikTokPosting}
-            disabled={generatingPosting}
+            disabled={
+              generatingPosting ||
+              rendererData.scenes.length === 0
+            }
           >
             <Text style={styles.primaryButtonText}>
-              {generatingPosting ? 'Beitrag wird erstellt ...' : 'TikTok-Beschreibung und Hashtags erstellen'}
+              {generatingPosting
+                ? 'Beitrag wird erstellt ...'
+                : 'TikTok-Beschreibung und Hashtags erstellen'}
             </Text>
           </TouchableOpacity>
 
@@ -315,8 +435,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         </View>
       </SafeAreaView>
     );
-  }
-
+}
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
