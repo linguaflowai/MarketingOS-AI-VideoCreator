@@ -328,8 +328,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       Alert.alert('Kein Beitrag vorhanden', 'Erstelle zuerst deine TikTok-Beschreibung.');
       return;
     }
-
-    try {
+        try {
       await Share.share({ message: content });
     } catch (error) {
       Alert.alert('Teilen fehlgeschlagen', error?.message || 'Der Beitrag konnte nicht geteilt werden.');
@@ -379,7 +378,13 @@ export default function VideoStudioScreen({ onBack, onSave }) {
           projectBrief={createProjectBrief()}
         />
 
-        <View style={styles.projectFooter}>
+        <ScrollView
+          style={styles.projectFooter}
+          contentContainerStyle={styles.projectFooterContent}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
+        >
           <Text style={styles.footerTitle}>TikTok-Beitrag</Text>
           <Text style={styles.footerHint}>
             Videosprache: {detectedVideoLanguage}.
@@ -432,7 +437,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
               {saving ? 'Wird gespeichert ...' : 'Entwurf speichern'}
             </Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
 }
@@ -618,13 +623,17 @@ function createStyles(C) {
     },
     secondaryButtonText: { color: C.accentText, fontSize: 13, fontWeight: '700' },
     projectFooter: {
+      flexGrow: 0,
+      flexShrink: 1,
+      maxHeight: '48%',
       backgroundColor: C.background,
       borderTopWidth: 1,
       borderTopColor: C.cardBorder,
+    },
+    projectFooterContent: {
       paddingHorizontal: 15,
       paddingTop: 12,
-      paddingBottom: 16,
-      maxHeight: '48%',
+      paddingBottom: 24,
     },
     footerTitle: { color: C.text, fontSize: 16, fontWeight: '800' },
     footerHint: { color: C.textMuted, fontSize: 12, lineHeight: 18, marginTop: 4 },
