@@ -168,7 +168,7 @@ class VideoRendererModule : Module() {
             )
         }
 
-        // Neue Funktion: animierte Szenen, Banner und synchronisiertes TTS.
+        // Animierte Szenen, Banner und synchronisiertes TTS.
         AsyncFunction("createVideoFromImagesWithTextBannerAndVoiceover") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
@@ -212,7 +212,7 @@ class VideoRendererModule : Module() {
             )
         }
 
-        // Neue Funktion: animierte Szenen und synchronisiertes TTS ohne Banner.
+        // Animierte Szenen und synchronisiertes TTS ohne Banner.
         AsyncFunction("createVideoFromImagesWithTextAndVoiceover") Coroutine {
             imageUris: List<String>,
             secondsPerImage: Int,
@@ -266,7 +266,8 @@ class VideoRendererModule : Module() {
             saveVideoToDownloads(context, videoPath)
         }
     }
-        /**
+
+    /**
      * Gemeinsame Verarbeitung für Mehrbild-Videos.
      * Die Reihenfolge der Bilder bleibt unverändert.
      * Ein optionales Banner wird als letztes Element angehängt.
@@ -405,9 +406,7 @@ class VideoRendererModule : Module() {
                 listOf(presentation)
             )
 
-            val editedBanner = EditedMediaItem.Builder(
-                bannerMediaItem
-            )
+            val editedBanner = EditedMediaItem.Builder(bannerMediaItem)
                 .setFrameRate(30)
                 .setEffects(bannerEffects)
                 .build()
@@ -448,29 +447,62 @@ class VideoRendererModule : Module() {
             return exportComposition(context, composition)
         }
 
-        val voiceFiles = SceneVoiceover.synthesize(
-            context = context,
-            scenes = sceneTexts,
-            languageTag = languageTag!!
-        )
-
-        val voiceSequence = VoiceoverTimeline.createSequence(
-            sceneAudios = voiceFiles.map { audioFile ->
-                VoiceoverTimeline.SceneAudio(
-                    sceneIndex = audioFile.sceneIndex,
-                    file = audioFile.file
-                )
-            },
-            sceneCount = imageUris.size,
-            secondsPerScene = secondsPerImage
-        )
-
-        val composition = Composition.Builder(
-            listOf(
-                videoSequence,
-                voiceSequence
+        // STUFE 1: Sprachdateien mit Android TTS erzeugen.
+        val voiceFiles = try {
+            SceneVoiceover.synthesize(
+                context = context,
+                scenes = sceneTexts,
+                languageTag = languageTag!!
             )
-        ).build()
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "STUFE 1 – TTS-SPRACHDATEIEN: " +
+                    (error.message ?: error.javaClass.simpleName),
+                error
+            )
+        }
+
+        // STUFE 2: Sprachdateien zeitlich den Szenen zuordnen.
+        val voiceSequence = try {
+            VoiceoverTimeline.createSequence(
+                sceneAudios = voiceFiles.map { audioFile ->
+                    VoiceoverTimeline.SceneAudio(
+                        sceneIndex = audioFile.sceneIndex,
+                        file = audioFile.file
+                    )
+                },
+                sceneCount = imageUris.size,
+                secondsPerScene = secondsPerImage
+            )
+        } catch (error: Exception) {
+            voiceFiles.firstOrNull()?.file?.parentFile
+                ?.deleteRecursively()
+
+            throw IllegalStateException(
+                "STUFE 2 – AUDIO-ZEITLEISTE: " +
+                    (error.message ?: error.javaClass.simpleName),
+                error
+            )
+        }
+
+        // STUFE 3: Video und Audiospur zu einer Komposition verbinden.
+        val composition = try {
+            Composition.Builder(
+                listOf(
+                    videoSequence,
+                    voiceSequence
+                )
+            ).build()
+        } catch (error: Exception) {
+            voiceFiles.firstOrNull()?.file?.parentFile
+                ?.deleteRecursively()
+
+            throw IllegalStateException(
+                "STUFE 3 – VIDEO/AUDIO-KOMPOSITION: " +
+                    (error.message ?: error.javaClass.simpleName),
+                error
+            )
+        }
 
         val voiceDirectory = voiceFiles
             .firstOrNull()
@@ -479,6 +511,12 @@ class VideoRendererModule : Module() {
 
         return try {
             exportComposition(context, composition)
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "STUFE 4 – VIDEOEXPORT MIT SPRACHAUSGABE: " +
+                    (error.message ?: error.javaClass.simpleName),
+                error
+            )
         } finally {
             voiceDirectory?.deleteRecursively()
         }
@@ -498,7 +536,9 @@ class VideoRendererModule : Module() {
         context: android.content.Context,
         uri: Uri
     ): Boolean {
+
         return try {
+
             val bounds = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -532,6 +572,7 @@ class VideoRendererModule : Module() {
                 } ?: return false
 
             try {
+
                 var totalBrightness = 0.0
                 var pixelCount = 0
 
@@ -540,18 +581,18 @@ class VideoRendererModule : Module() {
 
                 for (y in 0 until bitmap.height step stepY) {
                     for (x in 0 until bitmap.width step stepX) {
+
                         val pixel = bitmap.getPixel(x, y)
 
                         val red = Color.red(pixel)
                         val green = Color.green(pixel)
                         val blue = Color.blue(pixel)
 
-                        val brightness =
-                            (
-                                0.2126 * red +
-                                    0.7152 * green +
-                                    0.0722 * blue
-                                ) / 255.0
+                        val brightness = (
+                            0.2126 * red +
+                                0.7152 * green +
+                                0.0722 * blue
+                            ) / 255.0
 
                         totalBrightness += brightness
                         pixelCount++
@@ -566,6 +607,7 @@ class VideoRendererModule : Module() {
             }
 
         } catch (error: Exception) {
+
             android.util.Log.w(
                 "VideoRenderer",
                 "Screenshot-Helligkeit konnte nicht erkannt werden.",
@@ -702,6 +744,7 @@ class VideoRendererModule : Module() {
             )
 
             try {
+
                 suspendCancellableCoroutine<String> { continuation ->
 
                     val transformer = Transformer.Builder(context)
@@ -712,6 +755,7 @@ class VideoRendererModule : Module() {
                                     composition: Composition,
                                     exportResult: ExportResult
                                 ) {
+
                                     if (continuation.isActive) {
                                         continuation.resume(
                                             outputFile.absolutePath
@@ -724,11 +768,19 @@ class VideoRendererModule : Module() {
                                     exportResult: ExportResult,
                                     exportException: ExportException
                                 ) {
+
                                     outputFile.delete()
 
                                     if (continuation.isActive) {
                                         continuation.resumeWithException(
-                                            exportException
+                                            IllegalStateException(
+                                                "Media3-Exportfehler: " +
+                                                    (
+                                                        exportException.message
+                                                            ?: exportException.javaClass.simpleName
+                                                        ),
+                                                exportException
+                                            )
                                         )
                                     }
                                 }
@@ -741,14 +793,41 @@ class VideoRendererModule : Module() {
                         outputFile.delete()
                     }
 
-                    transformer.start(
-                        composition,
-                        outputFile.absolutePath
-                    )
+                    try {
+
+                        transformer.start(
+                            composition,
+                            outputFile.absolutePath
+                        )
+
+                    } catch (error: Exception) {
+
+                        outputFile.delete()
+
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(
+                                IllegalStateException(
+                                    "Media3 konnte den Videoexport nicht starten: " +
+                                        (
+                                            error.message
+                                                ?: error.javaClass.simpleName
+                                            ),
+                                    error
+                                )
+                            )
+                        }
+                    }
                 }
+
             } catch (error: Exception) {
+
                 outputFile.delete()
-                throw error
+
+                throw IllegalStateException(
+                    "VIDEOEXPORT FEHLGESCHLAGEN: " +
+                        (error.message ?: error.javaClass.simpleName),
+                    error
+                )
             }
         }
     }
@@ -808,12 +887,16 @@ class VideoRendererModule : Module() {
             )
 
             try {
+
                 FileInputStream(sourceFile).use { input ->
+
                     resolver.openOutputStream(
                         destinationUri,
                         "w"
                     )?.use { output ->
+
                         input.copyTo(output)
+
                     } ?: throw IllegalStateException(
                         "Die Zieldatei konnte nicht geöffnet werden."
                     )
@@ -836,11 +919,13 @@ class VideoRendererModule : Module() {
                 destinationUri.toString()
 
             } catch (error: Exception) {
+
                 resolver.delete(
                     destinationUri,
                     null,
                     null
                 )
+
                 throw error
             }
         }
