@@ -21,6 +21,10 @@ import {
 } from '../services/ai/aiClients';
 
 import {
+  enrichVideoScenes,
+} from '../services/ai/videoSceneEnrichment';
+
+import {
   createVideoFromImage,
   createVideoFromImages,
   createVideoFromImagesWithText,
@@ -394,7 +398,8 @@ export default function VideoRendererTestScreen({
 
     await loadFolder(entry.uri, entry.name);
   }
-    async function goBackFolder() {
+
+  async function goBackFolder() {
     if (folderStack.length <= 1) return;
 
     const newStack = folderStack.slice(0, -1);
@@ -581,8 +586,7 @@ export default function VideoRendererTestScreen({
 
     return true;
   }
-
-  async function findMatchingBanner() {
+    async function findMatchingBanner() {
     if (!bannerRootUri) {
       return null;
     }
@@ -714,10 +718,64 @@ export default function VideoRendererTestScreen({
         code: parsed.detectedLanguageCode,
       };
 
-      setSceneTexts(parsed.scenes);
+      let finalScenes = parsed.scenes;
+      let enrichmentWarning = '';
+
+      const enrichmentLanguage =
+        parsed.detectedLanguageNative ||
+        parsed.detectedLanguage ||
+        parsed.detectedLanguageCode ||
+        getScreenshotLanguage();
+
+      try {
+        const enrichedScenes = await enrichVideoScenes({
+          scenes: parsed.scenes.map(scene => ({
+            title: scene.title,
+            subtitle: scene.subtitle,
+            description: scene.description,
+            voiceText: scene.voiceText,
+          })),
+          language: enrichmentLanguage,
+        });
+
+        if (
+          !Array.isArray(enrichedScenes) ||
+          enrichedScenes.length !== parsed.scenes.length
+        ) {
+          throw new Error(
+            'Die KI-Erweiterung hat nicht für jede Szene einen Text geliefert.'
+          );
+        }
+
+        finalScenes = parsed.scenes.map((scene, index) => {
+          const enrichedScene = enrichedScenes[index] || {};
+
+          return {
+            ...scene,
+            description:
+              String(enrichedScene.description || scene.description || '')
+                .trim()
+                .slice(0, 1200),
+            voiceText:
+              String(enrichedScene.voiceText || scene.voiceText || '')
+                .trim()
+                .slice(0, 700),
+          };
+        });
+      } catch (enrichmentError) {
+        console.error(
+          '[Szenen-Erweiterung]',
+          enrichmentError
+        );
+
+        enrichmentWarning =
+          'Die zusätzlichen Szenenbeschreibungen und Sprechtexte konnten nicht vollständig ergänzt werden. Die ursprünglichen KI-Texte bleiben erhalten.';
+      }
+
+      setSceneTexts(finalScenes);
       setDetectedScreenshotLanguage(detectedLanguage);
       notifyProjectDataChange(
-        parsed.scenes,
+        finalScenes,
         detectedLanguage,
       );
 
@@ -727,8 +785,10 @@ export default function VideoRendererTestScreen({
       setSavedPath('');
 
       Alert.alert(
-        'KI-Analyse abgeschlossen',
-        `Erkannte Screenshot-Sprache: ${parsed.detectedLanguage || 'Nicht angegeben'}. Die Szenentexte wurden erstellt.`
+        enrichmentWarning
+          ? 'KI-Analyse teilweise abgeschlossen'
+          : 'KI-Analyse abgeschlossen',
+        `Erkannte Screenshot-Sprache: ${parsed.detectedLanguage || 'Nicht angegeben'}. ${enrichmentWarning || 'Überschriften, Untertitel, Szenenbeschreibungen und Sprechtexte wurden erstellt.'}`
       );
     } catch (error) {
       Alert.alert(
@@ -862,7 +922,8 @@ export default function VideoRendererTestScreen({
       setCreating(false);
     }
   }
-    async function createVideoWithoutText() {
+
+  async function createVideoWithoutText() {
     if (!validateVideoSettings()) return;
 
     setCreating(true);
@@ -957,8 +1018,7 @@ export default function VideoRendererTestScreen({
       setSaving(false);
     }
   }
-
-  return (
+    return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
         style={styles.container}
@@ -1300,6 +1360,7 @@ export default function VideoRendererTestScreen({
             </View>
           ))}
         </View>
+
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             6. Video erstellen
@@ -1404,7 +1465,6 @@ export default function VideoRendererTestScreen({
     </SafeAreaView>
   );
 }
-
 const createStyles = C => StyleSheet.create({
   safeArea: {
     flex: 1,
