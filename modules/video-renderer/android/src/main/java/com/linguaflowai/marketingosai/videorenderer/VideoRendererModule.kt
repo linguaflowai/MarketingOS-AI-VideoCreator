@@ -266,8 +266,7 @@ class VideoRendererModule : Module() {
             saveVideoToDownloads(context, videoPath)
         }
     }
-
-    /**
+        /**
      * Gemeinsame Verarbeitung für Mehrbild-Videos.
      * Die Reihenfolge der Bilder bleibt unverändert.
      * Ein optionales Banner wird als letztes Element angehängt.
@@ -478,7 +477,7 @@ class VideoRendererModule : Module() {
             ?.file
             ?.parentFile
 
-        try {
+        return try {
             exportComposition(context, composition)
         } finally {
             voiceDirectory?.deleteRecursively()
@@ -576,8 +575,7 @@ class VideoRendererModule : Module() {
             false
         }
     }
-
-    /**
+        /**
      * Wechselt zwischen acht unterschiedlichen Kamerabewegungen.
      */
     private fun createCameraMovement(
@@ -641,7 +639,8 @@ class VideoRendererModule : Module() {
                     0.04f, -0.035f,
                     0f, 0.015f
                 )
-else -> CameraMotion(
+
+                else -> CameraMotion(
                     1.04f, 1.14f,
                     0f, 0f,
                     0f, 0f
@@ -847,5 +846,3 @@ else -> CameraMotion(
         }
     }
 }
-
-           
