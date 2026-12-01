@@ -27,8 +27,8 @@ import {
 import {
   createVideoFromImage,
   createVideoFromImages,
-  createVideoFromImagesWithText,
-  createVideoFromImagesWithTextAndBanner,
+  createVideoFromImagesWithTextAndVoiceover,
+  createVideoFromImagesWithTextBannerAndVoiceover,
   saveVideoToDownloads,
 } from '../services/video/videoRenderer';
 
@@ -491,8 +491,7 @@ export default function VideoRendererTestScreen({
       });
     }
   }
-
-  function notifyProjectDataChange(
+    function notifyProjectDataChange(
     nextScenes = sceneTexts,
     nextLanguage = detectedScreenshotLanguage,
   ) {
@@ -800,8 +799,57 @@ export default function VideoRendererTestScreen({
     }
   }
 
+  function getVoiceoverLanguageTag() {
+    const languageTag = String(
+      detectedScreenshotLanguage?.code || ''
+    ).trim();
+
+    // Nur einen von Gemini erkannten BCP-47-Sprachcode verwenden.
+    // Keine Rückschlüsse aus der Gerätesprache oder dem Ordnernamen ziehen.
+    if (!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(languageTag)) {
+      return '';
+    }
+
+    return languageTag;
+  }
+
+  function validateVoiceoverSettings() {
+    if (!detectedScreenshotLanguage?.code) {
+      Alert.alert(
+        'Sprachcode fehlt',
+        'Bitte analysiere die Screenshots zuerst erneut mit Gemini. Für die Sprachausgabe wird der erkannte Sprachcode benötigt.'
+      );
+      return false;
+    }
+
+    const languageTag = getVoiceoverLanguageTag();
+
+    if (!languageTag) {
+      Alert.alert(
+        'Ungültiger Sprachcode',
+        'Gemini hat keinen gültigen Sprachcode geliefert. Bitte starte die Screenshot-Analyse erneut.'
+      );
+      return false;
+    }
+
+    const missingVoiceText = sceneTexts.findIndex(
+      scene => !String(scene?.voiceText || '').trim()
+    );
+
+    if (missingVoiceText !== -1) {
+      Alert.alert(
+        'Sprechtext fehlt',
+        `Für Szene ${missingVoiceText + 1} ist kein Sprechtext vorhanden. Bitte ergänze den Text oder führe die KI-Analyse erneut aus.`
+      );
+      return false;
+    }
+
+    return true;
+  }
+
   async function createTextAnimatedVideo() {
     if (!validateVideoSettings()) return;
+    if (!validateVoiceoverSettings()) return;
 
     if (sceneTexts.length !== selectedImages.length) {
       Alert.alert(
@@ -817,18 +865,19 @@ export default function VideoRendererTestScreen({
 
     try {
       const videoPath =
-        await createVideoFromImagesWithText(
+        await createVideoFromImagesWithTextAndVoiceover(
           selectedImages.map(item => item.uri),
           Number(duration),
           format,
-          sceneTexts
+          sceneTexts,
+          getVoiceoverLanguageTag()
         );
 
       setOutputPath(videoPath);
 
       Alert.alert(
         'Video erstellt',
-        'Dein Video mit animierten Szenentexten wurde erstellt.'
+        'Dein Video mit animierten Szenentexten und synchronisierter Sprachaufnahme wurde erstellt.'
       );
     } catch (error) {
       Alert.alert(
@@ -842,6 +891,7 @@ export default function VideoRendererTestScreen({
 
   async function createTextAnimatedVideoWithBanner() {
     if (!validateVideoSettings()) return;
+    if (!validateVoiceoverSettings()) return;
 
     if (sceneTexts.length !== selectedImages.length) {
       Alert.alert(
@@ -899,19 +949,20 @@ export default function VideoRendererTestScreen({
 
     try {
       const videoPath =
-        await createVideoFromImagesWithTextAndBanner(
+        await createVideoFromImagesWithTextBannerAndVoiceover(
           selectedImages.map(item => item.uri),
           Number(duration),
           format,
           sceneTexts,
-          matchingBanner
+          matchingBanner,
+          getVoiceoverLanguageTag()
         );
 
       setOutputPath(videoPath);
 
       Alert.alert(
         'Video erstellt',
-        'Dein Video wurde mit der passenden Banner-Endkarte erstellt.'
+        'Dein Video mit synchronisierter Sprachaufnahme und passender Banner-Endkarte wurde erstellt.'
       );
     } catch (error) {
       Alert.alert(
@@ -922,8 +973,7 @@ export default function VideoRendererTestScreen({
       setCreating(false);
     }
   }
-
-  async function createVideoWithoutText() {
+    async function createVideoWithoutText() {
     if (!validateVideoSettings()) return;
 
     setCreating(true);
@@ -1267,7 +1317,8 @@ export default function VideoRendererTestScreen({
             Gemini analysiert die ausgewählten Original-Screenshots,
             erkennt deren tatsächliche Oberflächensprache und erstellt
             passende Überschriften, Untertitel, Szenenbeschreibungen
-            und Sprechtexte in dieser Sprache.
+            und Sprechtexte in dieser Sprache. Beim Rendern wird jeder
+            Sprechtext passend zur jeweiligen Szene per Android-TTS vertont.
           </Text>
 
           <TouchableOpacity
@@ -1375,7 +1426,7 @@ export default function VideoRendererTestScreen({
               <ActivityIndicator color={C.isDark ? C.background : C.text} />
             ) : (
               <Text style={styles.primaryButtonText}>
-                Video mit KI-Text und Banner erstellen
+                Video mit KI-Text, Sprachaufnahme und Banner erstellen
               </Text>
             )}
           </TouchableOpacity>
@@ -1386,7 +1437,7 @@ export default function VideoRendererTestScreen({
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Video mit KI-Text ohne Banner erstellen
+              Video mit KI-Text und Sprachaufnahme ohne Banner erstellen
             </Text>
           </TouchableOpacity>
 
