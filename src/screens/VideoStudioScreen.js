@@ -1,376 +1,123 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  ScrollView,
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
   Alert,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system/legacy';
 
 import { useColors } from '../theme/ThemeContext';
 import { generateText } from '../services/ai/aiClients';
+import VideoRendererTestScreen from './VideoRendererTestScreen';
 
 const STORAGE_KEY = '@marketingos_video_drafts';
-const EXPORT_FOLDER_KEY = '@marketingos_video_export_folder';
 
-const PLATFORMS = ['TikTok', 'Instagram', 'YouTube'];
+const LANGUAGES = [
+  'Deutsch', 'English', 'Español', 'Français', 'Italiano',
+  'Português', 'Nederlands', 'Polski', 'Türkçe', 'Русский',
+  'Українська', 'العربية', 'हिन्दी', '日本語', '한국어',
+  '中文', 'ไทย', 'Tiếng Việt', 'Bahasa Indonesia',
+];
 
-const FORMATS = [
-  { label: 'Hochformat', value: '9:16' },
-  { label: 'Querformat', value: '16:9' },
-  { label: 'Quadrat', value: '1:1' },
+const GOALS = [
+  'App vorstellen',
+  'Produkt bewerben',
+  'Funktionen erklären',
+  'Downloads steigern',
+  'Markenbekanntheit erhöhen',
+];
+
+const STYLES = [
+  'Cinematic + Social Media + 3D Produktwerbung',
+  'Modern und dynamisch',
+  'Elegant und hochwertig',
+  'Emotional und erzählerisch',
 ];
 
 function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function sanitizeFileName(value) {
-  return (value || 'Videoentwurf')
-    .replace(/[\\/:*?"<>|]/g, '')
-    .replace(/\s+/g, '_')
-    .slice(0, 70);
-}
-
-function createDraftText(draft) {
-  const sceneText = (draft.scenes || [])
-    .map((scene, index) =>
-      `SZENE ${index + 1}: ${scene.title}\n${scene.description}`
-    )
-    .join('\n\n');
-
-  return [
-    'MARKETINGOS AI – VIDEOENTWURF',
-    '================================',
-    '',
-    `Titel: ${draft.title}`,
-    `Plattform: ${draft.platform}`,
-    `Videoformat: ${draft.format}`,
-    `Gespeichert: ${new Date(draft.updatedAt).toLocaleString('de-DE')}`,
-    '',
-    'VIDEOSKRIPT',
-    '------------',
-    draft.script || 'Noch kein Skript vorhanden.',
-    '',
-    'SZENENPLANUNG',
-    '-------------',
-    sceneText || 'Noch keine Szenen vorhanden.',
-    '',
-    'Erstellt mit MarketingOS AI',
-  ].join('\n');
-}
-
 export default function VideoStudioScreen({ onBack, onSave }) {
   const C = useColors();
+  const styles = createStyles(C);
 
-  const colors = {
-    background: C.background,
-    surface: C.card,
-    surfaceLight: C.background,
-    primary: C.accent,
-    secondary: C.accent,
-    text: C.text,
-    muted: C.textMuted,
-    border: C.cardBorder,
-    danger: '#F06B79',
-    selectedBackground: C.accentSoft,
-    selectedText: C.accentText,
-  };
-
-  const styles = createStyles(colors);
-
+  const [stage, setStage] = useState('project');
   const [title, setTitle] = useState('');
-  const [platform, setPlatform] = useState('TikTok');
-  const [format, setFormat] = useState('9:16');
-  const [script, setScript] = useState('');
+  const [product, setProduct] = useState('');
+  const [audience, setAudience] = useState('');
+  const [language, setLanguage] = useState('Deutsch');
+  const [customLanguage, setCustomLanguage] = useState('');
+  const [goal, setGoal] = useState(GOALS[0]);
+  const [style, setStyle] = useState(STYLES[0]);
 
-  const [scenes, setScenes] = useState([
-    { id: '1', title: 'Szene 1', description: '' },
-  ]);
-
+  const [projectId, setProjectId] = useState(createId());
+  const [postingText, setPostingText] = useState('');
+  const [hashtags, setHashtags] = useState('');
+  const [generatingPosting, setGeneratingPosting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [aiAction, setAiAction] = useState(null);
 
-  const [drafts, setDrafts] = useState([]);
-  const [activeDraftId, setActiveDraftId] = useState(null);
-  const [showDrafts, setShowDrafts] = useState(false);
-  const [exportingId, setExportingId] = useState(null);
+  const selectedLanguage = customLanguage.trim() || language;
 
-  useEffect(() => {
-    loadDrafts();
-  }, []);
-
-  const loadDrafts = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY);
-      const parsed = stored ? JSON.parse(stored) : [];
-
-      if (Array.isArray(parsed)) {
-        setDrafts(
-          parsed.sort(
-            (a, b) =>
-              new Date(b.updatedAt || 0) -
-              new Date(a.updatedAt || 0)
-          )
-        );
-      }
-    } catch (error) {
-      console.error('[VideoStudio] Load drafts error:', error);
-      Alert.alert(
-        'Ladefehler',
-        'Die gespeicherten Entwürfe konnten nicht geladen werden.'
-      );
-    }
-  };
-
-  const persistDrafts = async updatedDrafts => {
-    await AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(updatedDrafts)
-    );
-    setDrafts(updatedDrafts);
-  };
-
-  const openDraft = draft => {
-    Alert.alert(
-      'Entwurf öffnen',
-      `Möchtest du „${draft.title}“ öffnen? Deine aktuellen Eingaben werden dadurch ersetzt.`,
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Öffnen',
-          onPress: () => {
-            setTitle(draft.title || '');
-            setPlatform(draft.platform || 'TikTok');
-            setFormat(draft.format || '9:16');
-            setScript(draft.script || '');
-            setScenes(
-              Array.isArray(draft.scenes) && draft.scenes.length
-                ? draft.scenes
-                : [{ id: createId(), title: 'Szene 1', description: '' }]
-            );
-            setActiveDraftId(draft.id);
-            setShowDrafts(false);
-          },
-        },
-      ]
-    );
-  };
-
-  const startNewDraft = () => {
-    if (
-      title.trim() ||
-      script.trim() ||
-      scenes.some(scene => scene.description.trim())
-    ) {
-      Alert.alert(
-        'Neues Projekt',
-        'Möchtest du ein neues Projekt beginnen? Nicht gespeicherte Änderungen gehen verloren.',
-        [
-          { text: 'Abbrechen', style: 'cancel' },
-          {
-            text: 'Neues Projekt',
-            onPress: resetEditor,
-          },
-        ]
-      );
-    } else {
-      resetEditor();
-    }
-  };
-
-  const resetEditor = () => {
-    setTitle('');
-    setPlatform('TikTok');
-    setFormat('9:16');
-    setScript('');
-    setScenes([
-      { id: createId(), title: 'Szene 1', description: '' },
-    ]);
-    setActiveDraftId(null);
-    setShowDrafts(false);
-  };
-
-  const deleteDraft = draft => {
-    Alert.alert(
-      'Entwurf löschen',
-      `Möchtest du „${draft.title}“ endgültig aus der App löschen?`,
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Löschen',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const updated = drafts.filter(
-                item => item.id !== draft.id
-              );
-
-              await persistDrafts(updated);
-
-              if (activeDraftId === draft.id) {
-                resetEditor();
-              }
-
-              Alert.alert(
-                'Gelöscht',
-                'Der Entwurf wurde aus der App entfernt.'
-              );
-            } catch (error) {
-              console.error(
-                '[VideoStudio] Delete draft error:',
-                error
-              );
-              Alert.alert(
-                'Löschen fehlgeschlagen',
-                'Der Entwurf konnte nicht gelöscht werden.'
-              );
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const addScene = () => {
-    setScenes(previous => [
-      ...previous,
-      {
-        id: createId(),
-        title: `Szene ${previous.length + 1}`,
-        description: '',
-      },
-    ]);
-  };
-
-  const updateScene = (id, field, value) => {
-    setScenes(previous =>
-      previous.map(scene =>
-        scene.id === id
-          ? { ...scene, [field]: value }
-          : scene
-      )
-    );
-  };
-
-  const removeScene = id => {
-    if (scenes.length <= 1) {
-      Alert.alert(
-        'Hinweis',
-        'Mindestens eine Szene muss vorhanden sein.'
-      );
-      return;
-    }
-
-    setScenes(previous =>
-      previous.filter(scene => scene.id !== id)
-    );
-  };
-
-  /* =====================================================
-     KI: VIDEOSKRIPT ERSTELLEN
-  ===================================================== */
-
-  const generateScriptWithAI = async () => {
+  function startRenderer() {
     if (!title.trim()) {
-      Alert.alert(
-        'Projektname fehlt',
-        'Bitte gib zuerst einen Projektnamen ein.'
-      );
+      Alert.alert('Projektname fehlt', 'Bitte gib deinem Videoprojekt einen Namen.');
       return;
     }
 
-    if (aiAction) return;
+    if (!product.trim()) {
+      Alert.alert('Produkt fehlt', 'Bitte beschreibe kurz, welche App oder welches Produkt beworben wird.');
+      return;
+    }
+
+    setProjectId(createId());
+    setPostingText('');
+    setHashtags('');
+    setStage('renderer');
+  }
+
+  async function generateTikTokPosting() {
+    if (generatingPosting) return;
+
+    setGeneratingPosting(true);
 
     try {
-      setAiAction('script');
-
       const result = await generateText({
         kind: 'script',
         temperature: 0.7,
-        maxOutputTokens: 1400,
+        maxOutputTokens: 1200,
         messages: [
           {
             role: 'system',
             content:
-              'Du bist ein professioneller Social-Media-Videotexter. Schreibe natürliche, aufmerksamkeitsstarke und sofort verwendbare Videodrehbücher. Gib ausschließlich den gesprochenen Videotext aus. Keine Erklärungen und keine zusätzlichen Überschriften.',
+              'Du bist ein professioneller Social-Media-Marketingtexter. ' +
+              'Erstelle einen sofort verwendbaren TikTok-Beitrag. ' +
+              'Die gesamte Beschreibung und alle Hashtags müssen in der ausdrücklich angegebenen Videosprache geschrieben sein. ' +
+              'Verwende keine Sprache des Geräts, sofern sie nicht der Videosprache entspricht. ' +
+              'Markennamen und etablierte internationale Hashtags dürfen unverändert bleiben. ' +
+              'Antworte ausschließlich als JSON: ' +
+              '{"description":"Beitragstext","hashtags":["#Beispiel1","#Beispiel2"]}.',
           },
           {
             role: 'user',
             content:
-              `Erstelle ein Videodrehbuch für folgendes Projekt:\n\n` +
-              `Thema: ${title.trim()}\n` +
-              `Plattform: ${platform}\n` +
-              `Videoformat: ${format}\n\n` +
-              `Das Skript soll einen starken Einstieg, einen verständlichen Hauptteil und einen passenden Abschluss mit Handlungsaufforderung enthalten. Passe Länge und Sprache an die Plattform an.`,
-          },
-        ],
-      });
-
-      setScript(result.text);
-
-      Alert.alert(
-        'Skript erstellt',
-        `Dein Skript wurde mit ${result.provider} erstellt.`
-      );
-    } catch (error) {
-      console.error('[VideoStudio] AI script error:', error);
-
-      Alert.alert(
-        'KI-Erstellung fehlgeschlagen',
-        error?.message ||
-          'Das Skript konnte nicht erstellt werden. Bitte überprüfe deine KI-Einstellungen und API-Schlüssel.'
-      );
-    } finally {
-      setAiAction(null);
-    }
-  };
-
-  /* =====================================================
-     KI: SZENEN ERSTELLEN
-  ===================================================== */
-
-  const generateScenesWithAI = async () => {
-    if (!title.trim()) {
-      Alert.alert(
-        'Projektname fehlt',
-        'Bitte gib zuerst einen Projektnamen ein.'
-      );
-      return;
-    }
-
-    if (aiAction) return;
-
-    try {
-      setAiAction('scenes');
-
-      const result = await generateText({
-        kind: 'ideas',
-        temperature: 0.6,
-        maxOutputTokens: 1800,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Du bist ein professioneller Video-Regisseur und Social-Media-Content-Planer. Erstelle eine sinnvolle Szenenplanung. Antworte ausschließlich mit gültigem JSON. Verwende dieses Format: {"scenes":[{"title":"Szenentitel","description":"Bildinhalt, Kameraperspektive und Handlung"}]}. Erstelle 3 bis 6 Szenen. Verwende keine Markdown-Codeblöcke.',
-          },
-          {
-            role: 'user',
-            content:
-              `Erstelle eine Szenenplanung für dieses Videoprojekt:\n\n` +
-              `Thema: ${title.trim()}\n` +
-              `Plattform: ${platform}\n` +
-              `Videoformat: ${format}\n` +
-              `Bisheriges Skript: ${script.trim() || 'Noch kein Skript vorhanden.'}\n\n` +
-              `Jede Szene soll konkret beschreiben, was der Zuschauer sieht und was passiert.`,
+              `Videosprache: ${selectedLanguage}\n` +
+              `Projekt: ${title.trim()}\n` +
+              `Produkt/App: ${product.trim()}\n` +
+              `Zielgruppe: ${audience.trim() || 'Allgemeine Zielgruppe'}\n` +
+              `Marketingziel: ${goal}\n` +
+              `Videostil: ${style}\n\n` +
+              'Schreibe eine natürliche, aufmerksamkeitsstarke TikTok-Beschreibung ' +
+              'mit einer passenden Handlungsaufforderung und 5 bis 10 relevanten Hashtags. ' +
+              'Keine unbelegten Produktversprechen.',
           },
         ],
       });
@@ -380,1168 +127,398 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         .replace(/```/g, '')
         .trim();
 
-      const firstBrace = cleaned.indexOf('{');
-      const lastBrace = cleaned.lastIndexOf('}');
+      const first = cleaned.indexOf('{');
+      const last = cleaned.lastIndexOf('}');
 
-      if (firstBrace === -1 || lastBrace === -1) {
-        throw new Error(
-          'Die KI hat keine gültige Szenenstruktur zurückgegeben.'
-        );
+      if (first < 0 || last <= first) {
+        throw new Error('Die KI hat kein gültiges Beitragsformat geliefert.');
       }
 
-      const parsed = JSON.parse(
-        cleaned.slice(firstBrace, lastBrace + 1)
-      );
+      const parsed = JSON.parse(cleaned.slice(first, last + 1));
 
-      if (
-        !Array.isArray(parsed.scenes) ||
-        parsed.scenes.length === 0
-      ) {
-        throw new Error('Die KI hat keine Szenen erstellt.');
+      if (typeof parsed.description !== 'string') {
+        throw new Error('Die Beitragsbeschreibung fehlt.');
       }
 
-      const generatedScenes = parsed.scenes
-        .filter(
-          scene =>
-            scene &&
-            typeof scene.title === 'string' &&
-            typeof scene.description === 'string'
-        )
-        .map((scene, index) => ({
-          id: createId(),
-          title: scene.title.trim() || `Szene ${index + 1}`,
-          description: scene.description.trim(),
-        }));
-
-      if (generatedScenes.length === 0) {
-        throw new Error(
-          'Die zurückgegebenen Szenen sind unvollständig.'
-        );
-      }
-
-      setScenes(generatedScenes);
-
-      Alert.alert(
-        'Szenen erstellt',
-        `${generatedScenes.length} Szenen wurden mit ${result.provider} erstellt.`
+      setPostingText(parsed.description.trim());
+      setHashtags(
+        Array.isArray(parsed.hashtags)
+          ? parsed.hashtags.filter(item => typeof item === 'string').join(' ')
+          : ''
       );
     } catch (error) {
-      console.error('[VideoStudio] AI scenes error:', error);
-
       Alert.alert(
-        'Szenenerstellung fehlgeschlagen',
-        error?.message ||
-          'Die Szenen konnten nicht erstellt werden. Bitte versuche es erneut.'
+        'Beitrag konnte nicht erstellt werden',
+        error?.message || 'Bitte überprüfe deine KI-Einstellungen.'
       );
     } finally {
-      setAiAction(null);
+      setGeneratingPosting(false);
     }
-  };
-    /* =====================================================
-     ENTWURF SPEICHERN
-  ===================================================== */
+  }
 
-  const saveDraft = async () => {
+  async function saveDraft() {
     if (!title.trim()) {
-      Alert.alert(
-        'Titel fehlt',
-        'Bitte gib deinem Videoprojekt einen Titel.'
-      );
+      Alert.alert('Projektname fehlt', 'Bitte gib deinem Videoprojekt einen Namen.');
       return;
     }
 
+    setSaving(true);
+
     try {
-      setSaving(true);
+      const stored = await AsyncStorage.getItem(STORAGE_KEY);
+      const drafts = stored ? JSON.parse(stored) : [];
+      const safeDrafts = Array.isArray(drafts) ? drafts : [];
 
       const draft = {
-        id: activeDraftId || createId(),
+        id: projectId,
         title: title.trim(),
-        platform,
-        format,
-        script,
-        scenes,
+        platform: 'TikTok',
+        format: '9:16',
+        script: '',
+        scenes: [],
+        product: product.trim(),
+        audience: audience.trim(),
+        language: selectedLanguage,
+        goal,
+        style,
+        posting: {
+          platform: 'TikTok',
+          language: selectedLanguage,
+          description: postingText,
+          hashtags: hashtags.trim(),
+        },
         updatedAt: new Date().toISOString(),
       };
 
-      const stored = await AsyncStorage.getItem(STORAGE_KEY);
-      const existingDrafts = stored
-        ? JSON.parse(stored)
-        : [];
-
-      const safeDrafts = Array.isArray(existingDrafts)
-        ? existingDrafts
-        : [];
-
-      const updatedDrafts = [
+      const updated = [
         draft,
-        ...safeDrafts.filter(item => item.id !== draft.id),
+        ...safeDrafts.filter(item => item.id !== projectId),
       ];
 
-      await persistDrafts(updatedDrafts);
-      setActiveDraftId(draft.id);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
 
-      if (onSave) {
-        onSave(draft);
-      }
+      if (onSave) onSave(draft);
 
-      Alert.alert(
-        'Gespeichert',
-        'Dein Entwurf ist jetzt in der Entwurfsliste verfügbar.'
-      );
+      Alert.alert('Gespeichert', 'Dein Videoprojekt und der TikTok-Beitrag wurden gespeichert.');
     } catch (error) {
-      console.error('[VideoStudio] Save error:', error);
-
       Alert.alert(
         'Speichern fehlgeschlagen',
-        'Der Entwurf konnte nicht gespeichert werden.'
+        error?.message || 'Der Entwurf konnte nicht gespeichert werden.'
       );
     } finally {
       setSaving(false);
     }
-  };
+  }
 
-  /* =====================================================
-     ANDROID-ORDNER FÜR EXPORT AUSWÄHLEN
-  ===================================================== */
+  async function sharePosting() {
+    const content = [postingText.trim(), hashtags.trim()]
+      .filter(Boolean)
+      .join('\n\n');
 
-  const chooseExportFolder = async () => {
-    if (Platform.OS !== 'android') {
-      throw new Error(
-        'Die direkte Ordnerauswahl ist derzeit nur für Android eingerichtet.'
-      );
-    }
-
-    const SAF = FileSystem.StorageAccessFramework;
-
-    if (!SAF) {
-      throw new Error(
-        'Die Android-Dateiverwaltung ist nicht verfügbar.'
-      );
-    }
-
-    const initialFolder =
-      SAF.getUriForDirectoryInRoot('Download');
-
-    const permission =
-      await SAF.requestDirectoryPermissionsAsync(
-        initialFolder
-      );
-
-    if (!permission.granted) {
-      return null;
-    }
-
-    await AsyncStorage.setItem(
-      EXPORT_FOLDER_KEY,
-      permission.directoryUri
-    );
-
-    return permission.directoryUri;
-  };
-
-  /* =====================================================
-     ENTWURF ALS TXT-DATEI EXPORTIEREN
-  ===================================================== */
-
-  const exportDraft = async draft => {
-    if (exportingId) return;
-
-    try {
-      setExportingId(draft.id);
-
-      let folderUri = await AsyncStorage.getItem(
-        EXPORT_FOLDER_KEY
-      );
-
-      const SAF = FileSystem.StorageAccessFramework;
-
-      if (!folderUri) {
-        folderUri = await chooseExportFolder();
-      }
-
-      if (!folderUri) {
-        Alert.alert(
-          'Export abgebrochen',
-          'Es wurde kein Speicherordner ausgewählt.'
-        );
-        return;
-      }
-
-      const datePart = new Date()
-        .toISOString()
-        .replace(/[:.]/g, '-')
-        .slice(0, 19);
-
-      const fileName =
-        `${sanitizeFileName(draft.title)}_${datePart}`;
-
-      const fileUri = await SAF.createFileAsync(
-        folderUri,
-        fileName,
-        'text/plain'
-      );
-
-      await FileSystem.writeAsStringAsync(
-        fileUri,
-        createDraftText(draft),
-        { encoding: FileSystem.EncodingType.UTF8 }
-      );
-
-      Alert.alert(
-        'Export erfolgreich',
-        `Die Datei wurde im ausgewählten Ordner gespeichert.\n\nDatei: ${fileName}.txt`
-      );
-    } catch (error) {
-      console.error('[VideoStudio] Export error:', error);
-
-      Alert.alert(
-        'Export fehlgeschlagen',
-        error?.message ||
-          'Die Datei konnte nicht gespeichert werden. Bitte wähle den Speicherordner erneut aus.'
-      );
-
-      /*
-       * Falls Android den gespeicherten Ordnerzugriff
-       * nicht mehr erlaubt, wird die Auswahl beim
-       * nächsten Export erneut angefordert.
-       */
-      await AsyncStorage.removeItem(EXPORT_FOLDER_KEY);
-    } finally {
-      setExportingId(null);
-    }
-  };
-
-  const exportCurrentDraft = async () => {
-    if (!title.trim()) {
-      Alert.alert(
-        'Titel fehlt',
-        'Bitte gib deinem Videoprojekt zuerst einen Titel.'
-      );
+    if (!content) {
+      Alert.alert('Kein Beitrag vorhanden', 'Erstelle zuerst deine TikTok-Beschreibung.');
       return;
     }
 
-    const draft = {
-      id: activeDraftId || createId(),
-      title: title.trim(),
-      platform,
-      format,
-      script,
-      scenes,
-      updatedAt: new Date().toISOString(),
-    };
+    try {
+      await Share.share({ message: content });
+    } catch (error) {
+      Alert.alert('Teilen fehlgeschlagen', error?.message || 'Der Beitrag konnte nicht geteilt werden.');
+    }
+  }
 
-    await exportDraft(draft);
-  };
-
-  /* =====================================================
-     UI-BAUSTEINE
-  ===================================================== */
-
-  const SectionTitle = ({ children }) => (
-    <Text style={styles.sectionTitle}>{children}</Text>
+  const Field = ({ label, value, onChangeText, placeholder, multiline }) => (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        style={[styles.input, multiline && styles.multiline]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={C.textMuted}
+        multiline={Boolean(multiline)}
+        textAlignVertical={multiline ? 'top' : 'center'}
+      />
+    </View>
   );
 
-  const ChoiceButton = ({ label, selected, onPress }) => (
-    <TouchableOpacity
-      style={[
-        styles.choiceButton,
-        selected && styles.choiceButtonSelected,
-      ]}
-      onPress={onPress}
-      activeOpacity={0.8}
-    >
-      <Text
-        style={[
-          styles.choiceText,
-          selected && styles.choiceTextSelected,
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  const AiButton = ({ label, action, onPress }) => {
-    const loading = aiAction === action;
-
-    return (
-      <TouchableOpacity
-        style={[
-          styles.aiButton,
-          loading && styles.disabledButton,
-        ]}
-        onPress={onPress}
-        disabled={Boolean(aiAction)}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.aiButtonText}>
-          {loading ? 'KI arbeitet...' : label}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
-
-  /* =====================================================
-     ENTWURFSKARTE
-  ===================================================== */
-
-  const DraftCard = ({ draft }) => {
-    const date = draft.updatedAt
-      ? new Date(draft.updatedAt).toLocaleString('de-DE')
-      : 'Kein Datum';
-
-    return (
-      <View style={styles.draftCard}>
-        <View style={styles.draftCardHeader}>
-          <View style={styles.draftInfo}>
-            <Text style={styles.draftTitle}>
-              {draft.title || 'Unbenannter Entwurf'}
-            </Text>
-
-            <Text style={styles.draftMeta}>
-              {draft.platform || 'Keine Plattform'} · {draft.format || 'Kein Format'}
-            </Text>
-
-            <Text style={styles.draftDate}>
-              Zuletzt gespeichert: {date}
-            </Text>
-          </View>
-
-          {activeDraftId === draft.id && (
-            <Text style={styles.activeDraftLabel}>
-              Geöffnet
-            </Text>
-          )}
-        </View>
-
-        <View style={styles.draftActions}>
+  const ChoiceList = ({ label, values, selected, onSelect }) => (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.choices}>
+        {values.map(value => (
           <TouchableOpacity
-            style={styles.draftOpenButton}
-            onPress={() => openDraft(draft)}
+            key={value}
+            style={[styles.choice, selected === value && styles.choiceSelected]}
+            onPress={() => onSelect(value)}
           >
-            <Text style={styles.draftOpenText}>
-              Öffnen
+            <Text style={[styles.choiceText, selected === value && styles.choiceTextSelected]}>
+              {value}
             </Text>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.draftExportButton}
-            onPress={() => exportDraft(draft)}
-            disabled={Boolean(exportingId)}
-          >
-            <Text style={styles.draftExportText}>
-              {exportingId === draft.id
-                ? 'Exportiert...'
-                : 'Export'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.draftDeleteButton}
-            onPress={() => deleteDraft(draft)}
-          >
-            <Text style={styles.draftDeleteText}>
-              Löschen
-            </Text>
-          </TouchableOpacity>
-        </View>
+        ))}
       </View>
+    </View>
+  );
+
+  if (stage === 'renderer') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <VideoRendererTestScreen
+          onBack={() => setStage('project')}
+        />
+        <View style={styles.projectFooter}>
+          <Text style={styles.footerTitle}>TikTok-Beitrag</Text>
+          <Text style={styles.footerHint}>
+            Videosprache: {selectedLanguage}. Erstelle nach der Videoanalyse den passenden Beitrag.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={generateTikTokPosting}
+            disabled={generatingPosting}
+          >
+            <Text style={styles.primaryButtonText}>
+              {generatingPosting ? 'Beitrag wird erstellt ...' : 'TikTok-Beschreibung und Hashtags erstellen'}
+            </Text>
+          </TouchableOpacity>
+
+          {postingText ? (
+            <>
+              <Field
+                label="Beitragsbeschreibung"
+                value={postingText}
+                onChangeText={setPostingText}
+                multiline
+              />
+              <Field
+                label="Hashtags"
+                value={hashtags}
+                onChangeText={setHashtags}
+                multiline
+              />
+              <TouchableOpacity style={styles.secondaryButton} onPress={sharePosting}>
+                <Text style={styles.secondaryButtonText}>Beitrag teilen oder kopieren</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.saveButton}
+            onPress={saveDraft}
+            disabled={saving}
+          >
+            <Text style={styles.saveButtonText}>
+              {saving ? 'Wird gespeichert ...' : 'Entwurf speichern'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
-  };
-  /* =====================================================
-     HAUPTANSICHT
-  ===================================================== */
+  }
 
   return (
-    <SafeAreaView
-      edges={['top', 'bottom']}
-      style={styles.safeArea}
-    >
+    <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={onBack}
-            style={styles.backButton}
-          >
-            <Text style={styles.backText}>Zurück</Text>
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>Video Studio</Text>
-            <Text style={styles.headerSubtitle}>
-              MarketingOS AI
-            </Text>
-          </View>
-        </View>
-
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
         >
-          <View style={styles.introCard}>
-            <Text style={styles.introTitle}>
-              Video-Projekte
+          <View style={styles.header}>
+            <TouchableOpacity onPress={onBack} style={styles.backButton}>
+              <Text style={styles.backText}>Zurück</Text>
+            </TouchableOpacity>
+            <Text style={styles.heading}>Video Studio</Text>
+            <Text style={styles.subtitle}>
+              Erstelle ein Projekt und arbeite anschließend direkt im integrierten Video-Renderer weiter.
             </Text>
-
-            <Text style={styles.introDescription}>
-              Erstelle Videoskripte, plane Szenen und verwalte deine gespeicherten Projekte.
-            </Text>
-
-            <View style={styles.introActions}>
-              <TouchableOpacity
-                style={styles.introActionButton}
-                onPress={() => {
-                  loadDrafts();
-                  setShowDrafts(previous => !previous);
-                }}
-              >
-                <Text style={styles.introActionText}>
-                  {showDrafts
-                    ? 'Editor anzeigen'
-                    : `Meine Entwürfe (${drafts.length})`}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.newProjectButton}
-                onPress={startNewDraft}
-              >
-                <Text style={styles.newProjectText}>
-                  + Neues Projekt
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
 
-          {showDrafts ? (
-            <View>
-              <View style={styles.draftListHeader}>
-                <Text style={styles.draftListTitle}>
-                  Gespeicherte Entwürfe
-                </Text>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Neues Videoprojekt</Text>
 
-                <Text style={styles.draftCount}>
-                  {drafts.length} Projekte
-                </Text>
-              </View>
+            <Field
+              label="Projektname"
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Zum Beispiel: Linguaflow Produktvideo"
+            />
 
-              {drafts.length === 0 ? (
-                <View style={styles.emptyDraftCard}>
-                  <Text style={styles.emptyDraftTitle}>
-                    Noch keine Entwürfe
-                  </Text>
+            <Field
+              label="App oder Produkt"
+              value={product}
+              onChangeText={setProduct}
+              placeholder="Was soll im Video beworben werden?"
+              multiline
+            />
 
-                  <Text style={styles.emptyDraftText}>
-                    Deine gespeicherten Videoprojekte erscheinen hier. Erstelle zuerst ein Projekt und speichere es.
-                  </Text>
-                </View>
-              ) : (
-                drafts.map(draft => (
-                  <DraftCard
-                    key={draft.id}
-                    draft={draft}
-                  />
-                ))
-              )}
+            <Field
+              label="Zielgruppe"
+              value={audience}
+              onChangeText={setAudience}
+              placeholder="Für wen ist das Produkt gedacht?"
+              multiline
+            />
 
-              <TouchableOpacity
-                style={styles.backToEditorButton}
-                onPress={() => setShowDrafts(false)}
-              >
-                <Text style={styles.backToEditorText}>
-                  Zurück zum Editor
-                </Text>
-              </TouchableOpacity>
+            <ChoiceList
+              label="Videosprache"
+              values={LANGUAGES}
+              selected={language}
+              onSelect={value => {
+                setLanguage(value);
+                setCustomLanguage('');
+              }}
+            />
+
+            <Field
+              label="Andere Videosprache (optional)"
+              value={customLanguage}
+              onChangeText={setCustomLanguage}
+              placeholder="Weitere Sprache eingeben"
+            />
+
+            <ChoiceList
+              label="Marketingziel"
+              values={GOALS}
+              selected={goal}
+              onSelect={setGoal}
+            />
+
+            <ChoiceList
+              label="Videostil"
+              values={STYLES}
+              selected={style}
+              onSelect={setStyle}
+            />
+
+            <View style={styles.infoBox}>
+              <Text style={styles.infoTitle}>Videoeinstellungen</Text>
+              <Text style={styles.infoText}>
+                Hochformat 9:16 · bis zu 8 Screenshots · manuelle Reihenfolge ·
+                Originalbilder bleiben unverändert · passende Sprach-Endkarte.
+              </Text>
             </View>
-          ) : (
-            <>
-              <View style={styles.editorHeading}>
-                <Text style={styles.editorHeadingTitle}>
-                  {activeDraftId
-                    ? 'Entwurf bearbeiten'
-                    : 'Neues Videoprojekt'}
-                </Text>
 
-                {activeDraftId && (
-                  <Text style={styles.editingLabel}>
-                    Gespeicherter Entwurf
-                  </Text>
-                )}
-              </View>
+            <TouchableOpacity style={styles.primaryButton} onPress={startRenderer}>
+              <Text style={styles.primaryButtonText}>Projekt erstellen und Video-Renderer öffnen</Text>
+            </TouchableOpacity>
+          </View>
 
-              <SectionTitle>1. Projektname</SectionTitle>
-
-              <TextInput
-                style={styles.input}
-                placeholder="Zum Beispiel: Linguaflow Produktvideo"
-                placeholderTextColor={colors.muted}
-                value={title}
-                onChangeText={setTitle}
-                maxLength={100}
-              />
-
-              <SectionTitle>2. Social-Media-Plattform</SectionTitle>
-
-              <View style={styles.choiceRow}>
-                {PLATFORMS.map(item => (
-                  <ChoiceButton
-                    key={item}
-                    label={item}
-                    selected={platform === item}
-                    onPress={() => setPlatform(item)}
-                  />
-                ))}
-              </View>
-
-              <SectionTitle>3. Videoformat</SectionTitle>
-
-              <View style={styles.formatContainer}>
-                {FORMATS.map(item => (
-                  <ChoiceButton
-                    key={item.value}
-                    label={`${item.label}\n${item.value}`}
-                    selected={format === item.value}
-                    onPress={() => setFormat(item.value)}
-                  />
-                ))}
-              </View>
-
-              <SectionTitle>4. Videoskript</SectionTitle>
-
-              <View style={styles.editorCard}>
-                <Text style={styles.fieldLabel}>
-                  Was soll im Video gesagt werden?
-                </Text>
-
-                <TextInput
-                  style={styles.scriptInput}
-                  placeholder="Schreibe hier deinen Videotext..."
-                  placeholderTextColor={colors.muted}
-                  value={script}
-                  onChangeText={setScript}
-                  multiline
-                  textAlignVertical="top"
-                />
-
-                <Text style={styles.characterCount}>
-                  {script.length} Zeichen
-                </Text>
-
-                <AiButton
-                  label="Skript mit KI erstellen"
-                  action="script"
-                  onPress={generateScriptWithAI}
-                />
-              </View>
-
-              <View style={styles.sceneHeader}>
-                <SectionTitle>5. Szenenplanung</SectionTitle>
-
-                <TouchableOpacity
-                  style={styles.addButton}
-                  onPress={addScene}
-                >
-                  <Text style={styles.addButtonText}>
-                    + Szene
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <AiButton
-                label="Szenen mit KI erstellen"
-                action="scenes"
-                onPress={generateScenesWithAI}
-              />
-
-              {scenes.map((scene, index) => (
-                <View key={scene.id} style={styles.sceneCard}>
-                  <View style={styles.sceneCardHeader}>
-                    <Text style={styles.sceneNumber}>
-                      SZENE {index + 1}
-                    </Text>
-
-                    <TouchableOpacity
-                      onPress={() => removeScene(scene.id)}
-                    >
-                      <Text style={styles.deleteText}>
-                        Entfernen
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <TextInput
-                    style={styles.sceneTitleInput}
-                    value={scene.title}
-                    onChangeText={value =>
-                      updateScene(scene.id, 'title', value)
-                    }
-                    placeholder="Szenentitel"
-                    placeholderTextColor={colors.muted}
-                  />
-
-                  <TextInput
-                    style={styles.sceneDescriptionInput}
-                    value={scene.description}
-                    onChangeText={value =>
-                      updateScene(scene.id, 'description', value)
-                    }
-                    placeholder="Was soll in dieser Szene passieren?"
-                    placeholderTextColor={colors.muted}
-                    multiline
-                    textAlignVertical="top"
-                  />
-                </View>
-              ))}
-
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryTitle}>
-                  Projektübersicht
-                </Text>
-
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Plattform</Text>
-                  <Text style={styles.summaryValue}>
-                    {platform}
-                  </Text>
-                </View>
-
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Format</Text>
-                  <Text style={styles.summaryValue}>
-                    {format}
-                  </Text>
-                </View>
-
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Szenen</Text>
-                  <Text style={styles.summaryValue}>
-                    {scenes.length}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={[
-                  styles.saveButton,
-                  saving && styles.disabledButton,
-                ]}
-                onPress={saveDraft}
-                disabled={saving}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.saveButtonText}>
-                  {saving
-                    ? 'Wird gespeichert...'
-                    : activeDraftId
-                      ? 'Änderungen speichern'
-                      : 'Entwurf speichern'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.exportCurrentButton}
-                onPress={exportCurrentDraft}
-                disabled={Boolean(exportingId)}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.exportCurrentText}>
-                  {exportingId
-                    ? 'Export wird vorbereitet...'
-                    : 'Als TXT-Datei exportieren'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.showDraftsButton}
-                onPress={() => {
-                  loadDrafts();
-                  setShowDrafts(true);
-                }}
-              >
-                <Text style={styles.showDraftsText}>
-                  Meine gespeicherten Entwürfe ({drafts.length})
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          <Text style={styles.footerText}>
-            MarketingOS AI · Video Studio
+          <Text style={styles.footer}>
+            MarketingOS AI · Video Creator
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-function createStyles(COLORS) {
+
+function createStyles(C) {
   return StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: COLORS.background,
-    },
-    container: {
-      flex: 1,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 18,
-      paddingVertical: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: COLORS.border,
-    },
+    safeArea: { flex: 1, backgroundColor: C.background },
+    container: { flex: 1, backgroundColor: C.background },
+    content: { padding: 16, paddingBottom: 35 },
+    header: { marginBottom: 18 },
     backButton: {
+      alignSelf: 'flex-start',
       paddingVertical: 8,
-      paddingRight: 12,
-    },
-    backText: {
-      color: COLORS.secondary,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    headerTitleContainer: {
-      marginLeft: 8,
-    },
-    headerTitle: {
-      color: COLORS.text,
-      fontSize: 20,
-      fontWeight: '800',
-    },
-    headerSubtitle: {
-      color: COLORS.muted,
-      fontSize: 12,
-      marginTop: 2,
-    },
-    content: {
-      padding: 18,
-      paddingBottom: 45,
-    },
-    introCard: {
-      backgroundColor: COLORS.surface,
-      borderRadius: 16,
-      padding: 20,
-      marginBottom: 25,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-    },
-    introTitle: {
-      color: COLORS.text,
-      fontSize: 22,
-      fontWeight: '800',
-      marginBottom: 8,
-    },
-    introDescription: {
-      color: COLORS.muted,
-      fontSize: 14,
-      lineHeight: 21,
-    },
-    introActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 9,
-      marginTop: 17,
-    },
-    introActionButton: {
-      backgroundColor: COLORS.selectedBackground,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
-      borderRadius: 10,
-      paddingVertical: 11,
-      paddingHorizontal: 13,
-    },
-    introActionText: {
-      color: COLORS.selectedText,
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    newProjectButton: {
-      backgroundColor: COLORS.primary,
-      borderRadius: 10,
-      paddingVertical: 11,
-      paddingHorizontal: 13,
-    },
-    newProjectText: {
-      color: COLORS.text,
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    editorHeading: {
-      marginBottom: 15,
-    },
-    editorHeadingTitle: {
-      color: COLORS.text,
-      fontSize: 19,
-      fontWeight: '800',
-    },
-    editingLabel: {
-      color: COLORS.secondary,
-      fontSize: 12,
-      marginTop: 5,
-      fontWeight: '700',
-    },
-    sectionTitle: {
-      color: COLORS.text,
-      fontSize: 16,
-      fontWeight: '700',
+      paddingHorizontal: 12,
+      borderRadius: 9,
+      backgroundColor: C.card,
       marginBottom: 12,
-      marginTop: 8,
     },
+    backText: { color: C.accentText, fontSize: 13, fontWeight: '700' },
+    heading: { color: C.text, fontSize: 25, fontWeight: '800' },
+    subtitle: { color: C.textMuted, fontSize: 13, lineHeight: 20, marginTop: 6 },
+    card: {
+      backgroundColor: C.card,
+      borderColor: C.cardBorder,
+      borderWidth: 1,
+      borderRadius: 15,
+      padding: 15,
+    },
+    sectionTitle: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 14 },
+    field: { marginBottom: 15 },
+    label: { color: C.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 7 },
     input: {
-      backgroundColor: COLORS.surface,
-      color: COLORS.text,
+      minHeight: 46,
       borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 12,
-      padding: 15,
+      borderColor: C.cardBorder,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: C.text,
+      backgroundColor: C.background,
       fontSize: 14,
-      marginBottom: 22,
     },
-    choiceRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 9,
-      marginBottom: 22,
-    },
-    formatContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 9,
-      marginBottom: 22,
-    },
-    choiceButton: {
-      backgroundColor: COLORS.surface,
+    multiline: { minHeight: 78, textAlignVertical: 'top' },
+    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+    choice: {
       borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 11,
-      paddingVertical: 12,
-      paddingHorizontal: 15,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    choiceButtonSelected: {
-      backgroundColor: COLORS.selectedBackground,
-      borderColor: COLORS.primary,
-    },
-    choiceText: {
-      color: COLORS.muted,
-      fontSize: 13,
-      fontWeight: '600',
-      textAlign: 'center',
-      lineHeight: 19,
-    },
-    choiceTextSelected: {
-      color: COLORS.selectedText,
-    },
-    editorCard: {
-      backgroundColor: COLORS.surface,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 14,
-      padding: 15,
-      marginBottom: 22,
-    },
-    fieldLabel: {
-      color: COLORS.muted,
-      fontSize: 13,
-      marginBottom: 12,
-    },
-    scriptInput: {
-      minHeight: 145,
-      color: COLORS.text,
-      fontSize: 14,
-      lineHeight: 22,
-    },
-    characterCount: {
-      color: COLORS.muted,
-      textAlign: 'right',
-      fontSize: 11,
-      marginTop: 10,
-    },
-    aiButton: {
-      backgroundColor: COLORS.selectedBackground,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
-      borderRadius: 11,
-      padding: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 12,
-      marginBottom: 18,
-    },
-    aiButtonText: {
-      color: COLORS.selectedText,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-    sceneHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 12,
-    },
-    addButton: {
-      backgroundColor: COLORS.selectedBackground,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
+      borderColor: C.cardBorder,
+      backgroundColor: C.background,
       borderRadius: 9,
       paddingVertical: 9,
-      paddingHorizontal: 13,
+      paddingHorizontal: 11,
     },
-    addButtonText: {
-      color: COLORS.selectedText,
-      fontWeight: '700',
-      fontSize: 12,
-    },
-    sceneCard: {
-      backgroundColor: COLORS.surface,
-      borderRadius: 13,
-      padding: 15,
-      marginBottom: 12,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-    },
-    sceneCardHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
+    choiceSelected: { borderColor: C.accent, backgroundColor: C.accentSoft },
+    choiceText: { color: C.textMuted, fontSize: 12, fontWeight: '600' },
+    choiceTextSelected: { color: C.accentText, fontWeight: '800' },
+    infoBox: {
+      backgroundColor: C.accentSoft,
+      borderRadius: 11,
+      padding: 13,
+      marginTop: 2,
       marginBottom: 14,
     },
-    sceneNumber: {
-      color: COLORS.secondary,
-      fontSize: 11,
-      fontWeight: '800',
-      letterSpacing: 1,
+    infoTitle: { color: C.accentText, fontWeight: '800', fontSize: 13, marginBottom: 5 },
+    infoText: { color: C.text, fontSize: 12, lineHeight: 19 },
+    primaryButton: {
+      minHeight: 48,
+      borderRadius: 11,
+      backgroundColor: C.accent,
+      padding: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 8,
     },
-    deleteText: {
-      color: COLORS.danger,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    sceneTitleInput: {
-      backgroundColor: COLORS.surfaceLight,
-      borderRadius: 8,
-      color: COLORS.text,
-      padding: 12,
-      fontSize: 14,
-      marginBottom: 10,
-    },
-    sceneDescriptionInput: {
-      backgroundColor: COLORS.surfaceLight,
-      borderRadius: 8,
-      color: COLORS.text,
-      padding: 12,
-      fontSize: 13,
-      minHeight: 85,
-      lineHeight: 20,
-    },
-    summaryCard: {
-      backgroundColor: COLORS.surface,
+    primaryButtonText: { color: C.isDark ? C.background : C.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+    secondaryButton: {
+      minHeight: 45,
       borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 14,
-      padding: 17,
-      marginTop: 15,
-      marginBottom: 20,
+      borderColor: C.accent,
+      backgroundColor: C.accentSoft,
+      borderRadius: 10,
+      padding: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 10,
     },
-    summaryTitle: {
-      color: COLORS.text,
-      fontSize: 16,
-      fontWeight: '800',
-      marginBottom: 15,
+    secondaryButtonText: { color: C.accentText, fontSize: 13, fontWeight: '700' },
+    projectFooter: {
+      backgroundColor: C.background,
+      borderTopWidth: 1,
+      borderTopColor: C.cardBorder,
+      paddingHorizontal: 15,
+      paddingTop: 12,
+      paddingBottom: 16,
+      maxHeight: '48%',
     },
-    summaryRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: COLORS.border,
-    },
-    summaryLabel: {
-      color: COLORS.muted,
-      fontSize: 13,
-    },
-    summaryValue: {
-      color: COLORS.text,
-      fontSize: 13,
-      fontWeight: '700',
-    },
+    footerTitle: { color: C.text, fontSize: 16, fontWeight: '800' },
+    footerHint: { color: C.textMuted, fontSize: 12, lineHeight: 18, marginTop: 4 },
     saveButton: {
-      backgroundColor: COLORS.primary,
-      borderRadius: 13,
-      padding: 17,
-      alignItems: 'center',
-      marginTop: 5,
-    },
-    saveButtonText: {
-      color: COLORS.text,
-      fontSize: 15,
-      fontWeight: '800',
-    },
-    exportCurrentButton: {
-      backgroundColor: COLORS.surface,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
-      borderRadius: 13,
-      padding: 15,
-      alignItems: 'center',
-      marginTop: 12,
-    },
-    exportCurrentText: {
-      color: COLORS.selectedText,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    showDraftsButton: {
-      padding: 15,
-      alignItems: 'center',
-      marginTop: 7,
-    },
-    showDraftsText: {
-      color: COLORS.secondary,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    draftListHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 14,
-    },
-    draftListTitle: {
-      color: COLORS.text,
-      fontSize: 18,
-      fontWeight: '800',
-    },
-    draftCount: {
-      color: COLORS.muted,
-      fontSize: 12,
-    },
-    draftCard: {
-      backgroundColor: COLORS.surface,
-      borderRadius: 13,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      padding: 15,
-      marginBottom: 12,
-    },
-    draftCardHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-    },
-    draftInfo: {
-      flex: 1,
-    },
-    draftTitle: {
-      color: COLORS.text,
-      fontSize: 15,
-      fontWeight: '800',
-      marginBottom: 6,
-    },
-    draftMeta: {
-      color: COLORS.secondary,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    draftDate: {
-      color: COLORS.muted,
-      fontSize: 11,
-      marginTop: 7,
-    },
-    activeDraftLabel: {
-      color: COLORS.selectedText,
-      fontSize: 10,
-      fontWeight: '800',
-      marginLeft: 8,
-    },
-    draftActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      marginTop: 15,
-    },
-    draftOpenButton: {
-      backgroundColor: COLORS.primary,
-      borderRadius: 8,
-      paddingVertical: 9,
-      paddingHorizontal: 13,
-    },
-    draftOpenText: {
-      color: COLORS.text,
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    draftExportButton: {
-      backgroundColor: COLORS.selectedBackground,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
-      borderRadius: 8,
-      paddingVertical: 9,
-      paddingHorizontal: 13,
-    },
-    draftExportText: {
-      color: COLORS.selectedText,
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    draftDeleteButton: {
-      backgroundColor: COLORS.surface,
-      borderWidth: 1,
-      borderColor: COLORS.danger,
-      borderRadius: 8,
-      paddingVertical: 9,
-      paddingHorizontal: 13,
-    },
-    draftDeleteText: {
-      color: COLORS.danger,
-      fontSize: 12,
-      fontWeight: '800',
-    },
-    emptyDraftCard: {
-      backgroundColor: COLORS.surface,
-      borderRadius: 13,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      padding: 20,
-      marginBottom: 15,
-    },
-    emptyDraftTitle: {
-      color: COLORS.text,
-      fontSize: 16,
-      fontWeight: '800',
-      marginBottom: 8,
-    },
-    emptyDraftText: {
-      color: COLORS.muted,
-      fontSize: 13,
-      lineHeight: 20,
-    },
-    backToEditorButton: {
-      backgroundColor: COLORS.selectedBackground,
-      borderWidth: 1,
-      borderColor: COLORS.primary,
+      minHeight: 49,
+      backgroundColor: C.accent,
       borderRadius: 11,
       padding: 14,
       alignItems: 'center',
-      marginTop: 8,
+      justifyContent: 'center',
+      marginTop: 12,
     },
-    backToEditorText: {
-      color: COLORS.selectedText,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-    disabledButton: {
-      opacity: 0.6,
-    },
-    footerText: {
-      color: COLORS.muted,
-      textAlign: 'center',
-      fontSize: 11,
-      marginTop: 25,
-    },
+    saveButtonText: { color: C.isDark ? C.background : C.text, fontSize: 14, fontWeight: '800' },
+    footer: { color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 22 },
   });
 }
