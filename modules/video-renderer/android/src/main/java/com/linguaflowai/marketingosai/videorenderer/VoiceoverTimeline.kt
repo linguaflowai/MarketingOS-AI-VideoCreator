@@ -1,3 +1,4 @@
+
 package com.linguaflowai.marketingosai.videorenderer
 
 import android.net.Uri
@@ -67,13 +68,19 @@ internal object VoiceoverTimeline {
             it.sceneIndex
         }
 
+        /*
+         * Wichtig:
+         * Der Audiotrack wird ausschließlich über den Konstruktor
+         * festgelegt. Der veraltete Aufruf
+         * experimentalSetForceAudioTrack(true) entfällt.
+         */
         val builder = try {
             EditedMediaItemSequence.Builder(
                 setOf(C.TRACK_TYPE_AUDIO)
-            ).experimentalSetForceAudioTrack(true)
+            )
         } catch (error: Exception) {
             throw stageError(
-                "AUDIO-BUILDER INITIALISIEREN",
+                "AUDIO-BUILDER-KONSTRUKTOR",
                 error
             )
         }
