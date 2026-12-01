@@ -484,7 +484,6 @@ class VideoRendererModule : Module() {
             voiceDirectory?.deleteRecursively()
         }
     }
-        }
 
     /**
      * Erkennt die durchschnittliche Helligkeit eines Screenshots.
@@ -642,7 +641,7 @@ class VideoRendererModule : Module() {
                     0.04f, -0.035f,
                     0f, 0.015f
                 )
-                else -> CameraMotion(
+else -> CameraMotion(
                     1.04f, 1.14f,
                     0f, 0f,
                     0f, 0f
@@ -848,3 +847,5 @@ class VideoRendererModule : Module() {
         }
     }
 }
+
+           
