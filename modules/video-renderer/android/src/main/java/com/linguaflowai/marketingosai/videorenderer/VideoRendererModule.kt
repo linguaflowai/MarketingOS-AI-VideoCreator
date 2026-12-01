@@ -40,7 +40,7 @@ class VideoRendererModule : Module() {
         Name("VideoRenderer")
 
         Function("getStatus") {
-            "VideoRenderer Cinematic Text Engine ready"
+            "VideoRenderer Cinematic Text Engine mit Szenen-Voiceover bereit"
         }
 
         // Einzelbild-Test ohne Textebene.
@@ -168,6 +168,88 @@ class VideoRendererModule : Module() {
             )
         }
 
+        // Neue Funktion: animierte Szenen, Banner und synchronisiertes TTS.
+        AsyncFunction("createVideoFromImagesWithTextBannerAndVoiceover") Coroutine {
+            imageUris: List<String>,
+            secondsPerImage: Int,
+            format: String,
+            titles: List<String>,
+            subtitles: List<String>,
+            bannerUri: String,
+            voiceTexts: List<String>,
+            languageTag: String ->
+
+            require(titles.size == imageUris.size) {
+                "Die Anzahl der Überschriften passt nicht zur Bildanzahl."
+            }
+
+            require(subtitles.size == imageUris.size) {
+                "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
+
+            require(voiceTexts.size == imageUris.size) {
+                "Für jeden Screenshot muss ein Sprechtext-Feld vorhanden sein."
+            }
+
+            require(bannerUri.isNotBlank()) {
+                "Die Banner-Adresse fehlt."
+            }
+
+            require(languageTag.isNotBlank()) {
+                "Der Sprachcode für die Sprachausgabe fehlt."
+            }
+
+            createMultiImageVideo(
+                imageUris = imageUris,
+                secondsPerImage = secondsPerImage,
+                format = format,
+                titles = titles,
+                subtitles = subtitles,
+                withText = true,
+                bannerUri = bannerUri,
+                voiceTexts = voiceTexts,
+                languageTag = languageTag
+            )
+        }
+
+        // Neue Funktion: animierte Szenen und synchronisiertes TTS ohne Banner.
+        AsyncFunction("createVideoFromImagesWithTextAndVoiceover") Coroutine {
+            imageUris: List<String>,
+            secondsPerImage: Int,
+            format: String,
+            titles: List<String>,
+            subtitles: List<String>,
+            voiceTexts: List<String>,
+            languageTag: String ->
+
+            require(titles.size == imageUris.size) {
+                "Die Anzahl der Überschriften passt nicht zur Bildanzahl."
+            }
+
+            require(subtitles.size == imageUris.size) {
+                "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
+
+            require(voiceTexts.size == imageUris.size) {
+                "Für jeden Screenshot muss ein Sprechtext-Feld vorhanden sein."
+            }
+
+            require(languageTag.isNotBlank()) {
+                "Der Sprachcode für die Sprachausgabe fehlt."
+            }
+
+            createMultiImageVideo(
+                imageUris = imageUris,
+                secondsPerImage = secondsPerImage,
+                format = format,
+                titles = titles,
+                subtitles = subtitles,
+                withText = true,
+                voiceTexts = voiceTexts,
+                languageTag = languageTag
+            )
+        }
+
         // Export in den Android-Downloads-Ordner.
         AsyncFunction("saveVideoToDownloads") Coroutine {
             videoPath: String ->
@@ -189,6 +271,9 @@ class VideoRendererModule : Module() {
      * Gemeinsame Verarbeitung für Mehrbild-Videos.
      * Die Reihenfolge der Bilder bleibt unverändert.
      * Ein optionales Banner wird als letztes Element angehängt.
+     *
+     * voiceTexts und languageTag sind optional, damit die bisherigen
+     * Renderfunktionen weiterhin unverändert funktionieren.
      */
     private suspend fun createMultiImageVideo(
         imageUris: List<String>,
@@ -197,7 +282,9 @@ class VideoRendererModule : Module() {
         titles: List<String>,
         subtitles: List<String>,
         withText: Boolean,
-        bannerUri: String? = null
+        bannerUri: String? = null,
+        voiceTexts: List<String>? = null,
+        languageTag: String? = null
     ): String {
 
         require(imageUris.isNotEmpty()) {
@@ -223,6 +310,16 @@ class VideoRendererModule : Module() {
 
             require(subtitles.size == imageUris.size) {
                 "Die Anzahl der Untertitel passt nicht zur Bildanzahl."
+            }
+        }
+
+        if (voiceTexts != null) {
+            require(voiceTexts.size == imageUris.size) {
+                "Die Anzahl der Sprechtexte passt nicht zur Bildanzahl."
+            }
+
+            require(!languageTag.isNullOrBlank()) {
+                "Der Sprachcode für die Sprachausgabe fehlt."
             }
         }
 
@@ -324,12 +421,70 @@ class VideoRendererModule : Module() {
                 sequenceItems
             )
 
+        // Ohne Sprechtexte bleibt das bisherige Renderverhalten erhalten.
+        if (voiceTexts == null) {
+            val composition = Composition.Builder(
+                listOf(videoSequence)
+            ).build()
+
+            return exportComposition(context, composition)
+        }
+
+        val sceneTexts = voiceTexts.mapIndexedNotNull { index, text ->
+            if (text.isBlank()) {
+                null
+            } else {
+                SceneVoiceover.SceneText(
+                    sceneIndex = index,
+                    text = text.trim()
+                )
+            }
+        }
+
+        if (sceneTexts.isEmpty()) {
+            val composition = Composition.Builder(
+                listOf(videoSequence)
+            ).build()
+
+            return exportComposition(context, composition)
+        }
+
+        val voiceFiles = SceneVoiceover.synthesize(
+            context = context,
+            scenes = sceneTexts,
+            languageTag = languageTag!!
+        )
+
+        val voiceSequence = VoiceoverTimeline.createSequence(
+            sceneAudios = voiceFiles.map { audioFile ->
+                VoiceoverTimeline.SceneAudio(
+                    sceneIndex = audioFile.sceneIndex,
+                    file = audioFile.file
+                )
+            },
+            sceneCount = imageUris.size,
+            secondsPerScene = secondsPerImage
+        )
+
         val composition = Composition.Builder(
-            listOf(videoSequence)
+            listOf(
+                videoSequence,
+                voiceSequence
+            )
         ).build()
 
-        return exportComposition(context, composition)
+        val voiceDirectory = voiceFiles
+            .firstOrNull()
+            ?.file
+            ?.parentFile
+
+        try {
+            exportComposition(context, composition)
+        } finally {
+            voiceDirectory?.deleteRecursively()
+        }
     }
+        }
 
     /**
      * Erkennt die durchschnittliche Helligkeit eines Screenshots.
