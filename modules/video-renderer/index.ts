@@ -8,6 +8,7 @@ export type VideoFormat =
 export type VideoSceneText = {
   title: string;
   subtitle: string;
+  voiceText?: string;
 };
 
 export type VideoRendererModuleType = {
@@ -39,6 +40,27 @@ export type VideoRendererModuleType = {
     titles: string[],
     subtitles: string[],
     bannerUri: string
+  ): Promise<string>;
+
+  createVideoFromImagesWithTextBannerAndVoiceover(
+    imageUris: string[],
+    secondsPerImage: number,
+    format: VideoFormat,
+    titles: string[],
+    subtitles: string[],
+    bannerUri: string,
+    voiceTexts: string[],
+    languageTag: string
+  ): Promise<string>;
+
+  createVideoFromImagesWithTextAndVoiceover(
+    imageUris: string[],
+    secondsPerImage: number,
+    format: VideoFormat,
+    titles: string[],
+    subtitles: string[],
+    voiceTexts: string[],
+    languageTag: string
   ): Promise<string>;
 
   saveVideoToDownloads(
