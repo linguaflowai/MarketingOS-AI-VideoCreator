@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import {
   Alert,
@@ -56,6 +57,72 @@ function getDetectedVideoLanguage(detectedLanguage, fallback) {
     detectedLanguage.name ||
     detectedLanguage.code ||
     fallback
+  );
+}
+
+/*
+ * Field und ChoiceList stehen bewusst außerhalb von
+ * VideoStudioScreen. Dadurch bleiben ihre Komponenten-Typen
+ * bei jedem Render-Durchlauf stabil.
+ */
+
+function Field({
+  styles,
+  placeholderColor,
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  multiline,
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        style={[styles.input, multiline && styles.multiline]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderColor}
+        multiline={Boolean(multiline)}
+        textAlignVertical={multiline ? 'top' : 'center'}
+      />
+    </View>
+  );
+}
+
+function ChoiceList({
+  styles,
+  label,
+  values,
+  selected,
+  onSelect,
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.choices}>
+        {values.map(value => (
+          <TouchableOpacity
+            key={value}
+            style={[
+              styles.choice,
+              selected === value && styles.choiceSelected,
+            ]}
+            onPress={() => onSelect(value)}
+          >
+            <Text
+              style={[
+                styles.choiceText,
+                selected === value && styles.choiceTextSelected,
+              ]}
+            >
+              {value}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -139,12 +206,18 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
   function startRenderer() {
     if (!title.trim()) {
-      Alert.alert('Projektname fehlt', 'Bitte gib deinem Videoprojekt einen Namen.');
+      Alert.alert(
+        'Projektname fehlt',
+        'Bitte gib deinem Videoprojekt einen Namen.'
+      );
       return;
     }
 
     if (!product.trim()) {
-      Alert.alert('Produkt fehlt', 'Bitte beschreibe kurz, welche App oder welches Produkt beworben wird.');
+      Alert.alert(
+        'Produkt fehlt',
+        'Bitte beschreibe kurz, welche App oder welches Produkt beworben wird.'
+      );
       return;
     }
 
@@ -228,7 +301,9 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       const last = cleaned.lastIndexOf('}');
 
       if (first < 0 || last <= first) {
-        throw new Error('Die KI hat kein gültiges Beitragsformat geliefert.');
+        throw new Error(
+          'Die KI hat kein gültiges Beitragsformat geliefert.'
+        );
       }
 
       const parsed = JSON.parse(cleaned.slice(first, last + 1));
@@ -254,10 +329,13 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setGeneratingPosting(false);
     }
   }
-
+  
   async function saveDraft() {
     if (!title.trim()) {
-      Alert.alert('Projektname fehlt', 'Bitte gib deinem Videoprojekt einen Namen.');
+      Alert.alert(
+        'Projektname fehlt',
+        'Bitte gib deinem Videoprojekt einen Namen.'
+      );
       return;
     }
 
@@ -301,7 +379,10 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         ...safeDrafts.filter(item => item.id !== projectId),
       ];
 
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      await AsyncStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(updated)
+      );
 
       if (onSave) onSave(draft);
 
@@ -325,49 +406,22 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       .join('\n\n');
 
     if (!content) {
-      Alert.alert('Kein Beitrag vorhanden', 'Erstelle zuerst deine TikTok-Beschreibung.');
+      Alert.alert(
+        'Kein Beitrag vorhanden',
+        'Erstelle zuerst deine TikTok-Beschreibung.'
+      );
       return;
     }
-        try {
+
+    try {
       await Share.share({ message: content });
     } catch (error) {
-      Alert.alert('Teilen fehlgeschlagen', error?.message || 'Der Beitrag konnte nicht geteilt werden.');
+      Alert.alert(
+        'Teilen fehlgeschlagen',
+        error?.message || 'Der Beitrag konnte nicht geteilt werden.'
+      );
     }
   }
-
-  const Field = ({ label, value, onChangeText, placeholder, multiline }) => (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, multiline && styles.multiline]}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={C.textMuted}
-        multiline={Boolean(multiline)}
-        textAlignVertical={multiline ? 'top' : 'center'}
-      />
-    </View>
-  );
-
-  const ChoiceList = ({ label, values, selected, onSelect }) => (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.choices}>
-        {values.map(value => (
-          <TouchableOpacity
-            key={value}
-            style={[styles.choice, selected === value && styles.choiceSelected]}
-            onPress={() => onSelect(value)}
-          >
-            <Text style={[styles.choiceText, selected === value && styles.choiceTextSelected]}>
-              {value}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </View>
-  );
 
   if (stage === 'renderer') {
     return (
@@ -386,6 +440,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
           showsVerticalScrollIndicator
         >
           <Text style={styles.footerTitle}>TikTok-Beitrag</Text>
+
           <Text style={styles.footerHint}>
             Videosprache: {detectedVideoLanguage}.
             {rendererData.scenes.length > 0
@@ -411,19 +466,30 @@ export default function VideoStudioScreen({ onBack, onSave }) {
           {postingText ? (
             <>
               <Field
+                styles={styles}
+                placeholderColor={C.textMuted}
                 label="Beitragsbeschreibung"
                 value={postingText}
                 onChangeText={setPostingText}
                 multiline
               />
+
               <Field
+                styles={styles}
+                placeholderColor={C.textMuted}
                 label="Hashtags"
                 value={hashtags}
                 onChangeText={setHashtags}
                 multiline
               />
-              <TouchableOpacity style={styles.secondaryButton} onPress={sharePosting}>
-                <Text style={styles.secondaryButtonText}>Beitrag teilen oder kopieren</Text>
+
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={sharePosting}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Beitrag teilen oder kopieren
+                </Text>
               </TouchableOpacity>
             </>
           ) : null}
@@ -440,7 +506,8 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         </ScrollView>
       </SafeAreaView>
     );
-}
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -452,19 +519,29 @@ export default function VideoStudioScreen({ onBack, onSave }) {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={onBack} style={styles.backButton}>
+            <TouchableOpacity
+              onPress={onBack}
+              style={styles.backButton}
+            >
               <Text style={styles.backText}>Zurück</Text>
             </TouchableOpacity>
+
             <Text style={styles.heading}>Video Studio</Text>
+
             <Text style={styles.subtitle}>
-              Erstelle ein Projekt und arbeite anschließend direkt im integrierten Video-Renderer weiter.
+              Erstelle ein Projekt und arbeite anschließend direkt
+              im integrierten Video-Renderer weiter.
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Neues Videoprojekt</Text>
+            <Text style={styles.sectionTitle}>
+              Neues Videoprojekt
+            </Text>
 
             <Field
+              styles={styles}
+              placeholderColor={C.textMuted}
               label="Projektname"
               value={title}
               onChangeText={setTitle}
@@ -472,6 +549,8 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <Field
+              styles={styles}
+              placeholderColor={C.textMuted}
               label="App oder Produkt"
               value={product}
               onChangeText={setProduct}
@@ -480,6 +559,8 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <Field
+              styles={styles}
+              placeholderColor={C.textMuted}
               label="Zielgruppe"
               value={audience}
               onChangeText={setAudience}
@@ -488,6 +569,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <ChoiceList
+              styles={styles}
               label="Videosprache"
               values={LANGUAGES}
               selected={language}
@@ -498,6 +580,8 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <Field
+              styles={styles}
+              placeholderColor={C.textMuted}
               label="Andere Videosprache (optional)"
               value={customLanguage}
               onChangeText={setCustomLanguage}
@@ -505,6 +589,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <ChoiceList
+              styles={styles}
               label="Marketingziel"
               values={GOALS}
               selected={goal}
@@ -512,6 +597,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <ChoiceList
+              styles={styles}
               label="Videostil"
               values={STYLES}
               selected={style}
@@ -519,15 +605,24 @@ export default function VideoStudioScreen({ onBack, onSave }) {
             />
 
             <View style={styles.infoBox}>
-              <Text style={styles.infoTitle}>Videoeinstellungen</Text>
+              <Text style={styles.infoTitle}>
+                Videoeinstellungen
+              </Text>
+
               <Text style={styles.infoText}>
-                Hochformat 9:16 · bis zu 8 Screenshots · manuelle Reihenfolge ·
-                Originalbilder bleiben unverändert · passende Sprach-Endkarte.
+                Hochformat 9:16 · bis zu 8 Screenshots · manuelle
+                Reihenfolge · Originalbilder bleiben unverändert ·
+                passende Sprach-Endkarte.
               </Text>
             </View>
 
-            <TouchableOpacity style={styles.primaryButton} onPress={startRenderer}>
-              <Text style={styles.primaryButtonText}>Projekt erstellen und Video-Renderer öffnen</Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={startRenderer}
+            >
+              <Text style={styles.primaryButtonText}>
+                Projekt erstellen und Video-Renderer öffnen
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -542,10 +637,21 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
 function createStyles(C) {
   return StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: C.background },
-    container: { flex: 1, backgroundColor: C.background },
-    content: { padding: 16, paddingBottom: 35 },
-    header: { marginBottom: 18 },
+    safeArea: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 35,
+    },
+    header: {
+      marginBottom: 18,
+    },
     backButton: {
       alignSelf: 'flex-start',
       paddingVertical: 8,
@@ -554,9 +660,22 @@ function createStyles(C) {
       backgroundColor: C.card,
       marginBottom: 12,
     },
-    backText: { color: C.accentText, fontSize: 13, fontWeight: '700' },
-    heading: { color: C.text, fontSize: 25, fontWeight: '800' },
-    subtitle: { color: C.textMuted, fontSize: 13, lineHeight: 20, marginTop: 6 },
+    backText: {
+      color: C.accentText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    heading: {
+      color: C.text,
+      fontSize: 25,
+      fontWeight: '800',
+    },
+    subtitle: {
+      color: C.textMuted,
+      fontSize: 13,
+      lineHeight: 20,
+      marginTop: 6,
+    },
     card: {
       backgroundColor: C.card,
       borderColor: C.cardBorder,
@@ -564,9 +683,21 @@ function createStyles(C) {
       borderRadius: 15,
       padding: 15,
     },
-    sectionTitle: { color: C.text, fontSize: 18, fontWeight: '800', marginBottom: 14 },
-    field: { marginBottom: 15 },
-    label: { color: C.textMuted, fontSize: 12, fontWeight: '700', marginBottom: 7 },
+    sectionTitle: {
+      color: C.text,
+      fontSize: 18,
+      fontWeight: '800',
+      marginBottom: 14,
+    },
+    field: {
+      marginBottom: 15,
+    },
+    label: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      marginBottom: 7,
+    },
     input: {
       minHeight: 46,
       borderWidth: 1,
@@ -578,8 +709,15 @@ function createStyles(C) {
       backgroundColor: C.background,
       fontSize: 14,
     },
-    multiline: { minHeight: 78, textAlignVertical: 'top' },
-    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+    multiline: {
+      minHeight: 78,
+      textAlignVertical: 'top',
+    },
+    choices: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 7,
+    },
     choice: {
       borderWidth: 1,
       borderColor: C.cardBorder,
@@ -588,9 +726,19 @@ function createStyles(C) {
       paddingVertical: 9,
       paddingHorizontal: 11,
     },
-    choiceSelected: { borderColor: C.accent, backgroundColor: C.accentSoft },
-    choiceText: { color: C.textMuted, fontSize: 12, fontWeight: '600' },
-    choiceTextSelected: { color: C.accentText, fontWeight: '800' },
+    choiceSelected: {
+      borderColor: C.accent,
+      backgroundColor: C.accentSoft,
+    },
+    choiceText: {
+      color: C.textMuted,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    choiceTextSelected: {
+      color: C.accentText,
+      fontWeight: '800',
+    },
     infoBox: {
       backgroundColor: C.accentSoft,
       borderRadius: 11,
@@ -598,8 +746,17 @@ function createStyles(C) {
       marginTop: 2,
       marginBottom: 14,
     },
-    infoTitle: { color: C.accentText, fontWeight: '800', fontSize: 13, marginBottom: 5 },
-    infoText: { color: C.text, fontSize: 12, lineHeight: 19 },
+    infoTitle: {
+      color: C.accentText,
+      fontWeight: '800',
+      fontSize: 13,
+      marginBottom: 5,
+    },
+    infoText: {
+      color: C.text,
+      fontSize: 12,
+      lineHeight: 19,
+    },
     primaryButton: {
       minHeight: 48,
       borderRadius: 11,
@@ -609,7 +766,12 @@ function createStyles(C) {
       justifyContent: 'center',
       marginTop: 8,
     },
-    primaryButtonText: { color: C.isDark ? C.background : C.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+    primaryButtonText: {
+      color: C.isDark ? C.background : C.text,
+      fontSize: 13,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
     secondaryButton: {
       minHeight: 45,
       borderWidth: 1,
@@ -621,7 +783,11 @@ function createStyles(C) {
       justifyContent: 'center',
       marginTop: 10,
     },
-    secondaryButtonText: { color: C.accentText, fontSize: 13, fontWeight: '700' },
+    secondaryButtonText: {
+      color: C.accentText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
     projectFooter: {
       flexGrow: 0,
       flexShrink: 1,
@@ -635,8 +801,17 @@ function createStyles(C) {
       paddingTop: 12,
       paddingBottom: 24,
     },
-    footerTitle: { color: C.text, fontSize: 16, fontWeight: '800' },
-    footerHint: { color: C.textMuted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+    footerTitle: {
+      color: C.text,
+      fontSize: 16,
+      fontWeight: '800',
+    },
+    footerHint: {
+      color: C.textMuted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginTop: 4,
+    },
     saveButton: {
       minHeight: 49,
       backgroundColor: C.accent,
@@ -646,7 +821,16 @@ function createStyles(C) {
       justifyContent: 'center',
       marginTop: 12,
     },
-    saveButtonText: { color: C.isDark ? C.background : C.text, fontSize: 14, fontWeight: '800' },
-    footer: { color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 22 },
+    saveButtonText: {
+      color: C.isDark ? C.background : C.text,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    footer: {
+      color: C.textMuted,
+      fontSize: 11,
+      textAlign: 'center',
+      marginTop: 22,
+    },
   });
 }
