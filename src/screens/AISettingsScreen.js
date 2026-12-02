@@ -25,13 +25,13 @@ const PROVIDER_LIST = [
     id: 'gemini',
     name: 'Google Gemini',
     description: 'KI für Texte und Videos',
-    keyUrl: 'https://aistudio.google.com/apikey',
+    keyUrl: 'https://google.com',
   },
   {
     id: 'groq',
     name: 'Groq',
     description: 'Alternativer KI-Anbieter',
-    keyUrl: 'https://console.groq.com/keys',
+    keyUrl: 'https://groq.com',
   },
 ];
 
@@ -40,6 +40,7 @@ export default function AISettingsScreen({ onBack }) {
 
   const [selectedProvider, setSelectedProvider] = useState('gemini');
   const [apiKey, setApiKey] = useState('');
+  const [hasStoredKey, setHasStoredKey] = useState(false);
   const [visible, setVisible] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -47,15 +48,16 @@ export default function AISettingsScreen({ onBack }) {
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
-    loadKeys();
+    loadKeys(selectedProvider);
   }, []);
 
-  async function loadKeys() {
+  async function loadKeys(providerId = selectedProvider) {
     setLoading(true);
 
     try {
-      const storedKey = await getProviderKey(selectedProvider);
+      const storedKey = await getProviderKey(providerId);
       setApiKey(storedKey || '');
+      setHasStoredKey(Boolean(storedKey));
     } catch (error) {
       Alert.alert(
         'Fehler',
@@ -69,20 +71,9 @@ export default function AISettingsScreen({ onBack }) {
   async function selectProvider(providerId) {
     setSelectedProvider(providerId);
     setApiKey('');
+    setHasStoredKey(false);
     setVisible(false);
-    setLoading(true);
-
-    try {
-      const storedKey = await getProviderKey(providerId);
-      setApiKey(storedKey || '');
-    } catch (error) {
-      Alert.alert(
-        'Fehler',
-        'Der API-Schlüssel konnte nicht geladen werden.'
-      );
-    } finally {
-      setLoading(false);
-    }
+    await loadKeys(providerId);
   }
 
   async function saveKey() {
@@ -100,6 +91,8 @@ export default function AISettingsScreen({ onBack }) {
 
     try {
       await saveProviderKey(selectedProvider, trimmedKey);
+      setApiKey(trimmedKey);
+      setHasStoredKey(true);
 
       Alert.alert(
         'Gespeichert',
@@ -131,6 +124,7 @@ export default function AISettingsScreen({ onBack }) {
             try {
               await deleteProviderKey(selectedProvider);
               setApiKey('');
+              setHasStoredKey(false);
 
               Alert.alert(
                 'Gelöscht',
@@ -166,7 +160,7 @@ export default function AISettingsScreen({ onBack }) {
 
       if (selectedProvider === 'gemini') {
         response = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+          'https://googleapis.com',
           {
             method: 'GET',
             headers: {
@@ -176,7 +170,7 @@ export default function AISettingsScreen({ onBack }) {
         );
       } else {
         response = await fetch(
-          'https://api.groq.com/openai/v1/models',
+          'https://groq.com',
           {
             method: 'GET',
             headers: {
@@ -236,8 +230,7 @@ export default function AISettingsScreen({ onBack }) {
       setTesting(false);
     }
   }
-
-  async function openKeyWebsite() {
+    async function openKeyWebsite() {
     const provider = PROVIDER_LIST.find(
       item => item.id === selectedProvider
     );
@@ -287,7 +280,8 @@ export default function AISettingsScreen({ onBack }) {
 
         <View style={styles.headerSpacer} />
       </View>
-        <ScrollView
+
+      <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
@@ -376,14 +370,31 @@ export default function AISettingsScreen({ onBack }) {
             },
           ]}
         >
-          <Text
-            style={[
-              styles.selectedProvider,
-              { color: C.text },
-            ]}
-          >
-            {selectedProviderInfo?.name || 'KI-Anbieter'}
-          </Text>
+          <View style={styles.keyHeaderRow}>
+            <Text
+              style={[
+                styles.selectedProvider,
+                { color: C.text },
+              ]}
+            >
+              {selectedProviderInfo?.name || 'KI-Anbieter'}
+            </Text>
+
+            {!loading && (
+              <Text
+                style={[
+                  styles.statusBadge,
+                  {
+                    color: hasStoredKey ? C.accent : C.textMuted,
+                  },
+                ]}
+              >
+                {hasStoredKey
+                  ? 'Gespeichert ✓'
+                  : 'Nicht hinterlegt'}
+              </Text>
+            )}
+          </View>
 
           <Text
             style={[
@@ -491,7 +502,9 @@ export default function AISettingsScreen({ onBack }) {
             ]}
           >
             {saving ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator
+                color={C.isDark ? '#050914' : '#FFFFFF'}
+              />
             ) : (
               <Text
                 style={[
@@ -504,22 +517,23 @@ export default function AISettingsScreen({ onBack }) {
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={removeKey}
-            disabled={saving || testing || loading}
-            style={styles.deleteButton}
-          >
-            <Text
-              style={[
-                styles.deleteButtonText,
-                { color: C.deleteText },
-              ]}
+          {hasStoredKey && (
+            <TouchableOpacity
+              onPress={removeKey}
+              disabled={saving || testing || loading}
+              style={styles.deleteButton}
             >
-              Gespeicherten Schlüssel löschen
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.deleteButtonText,
+                  { color: C.deleteText },
+                ]}
+              >
+                Gespeicherten Schlüssel löschen
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
-
         <View
           style={[
             styles.infoCard,
@@ -556,6 +570,7 @@ export default function AISettingsScreen({ onBack }) {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -665,10 +680,22 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
+  keyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+    gap: 10,
+  },
+
   selectedProvider: {
     fontSize: 17,
     fontWeight: '700',
-    marginBottom: 18,
+  },
+
+  statusBadge: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 
   fieldLabel: {
