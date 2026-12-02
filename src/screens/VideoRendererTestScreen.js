@@ -1400,10 +1400,6 @@ export default function VideoRendererTestScreen({
                 : ''}
             </Text>
           ) : null}
-              ? ` (${detectedScreenshotLanguage.code})`
-              : ''}
-            </Text>
-          ) : null}
 
           {sceneTexts.map((scene, index) => (
             <View key={`scene-${index}`} style={styles.sceneCard}>
