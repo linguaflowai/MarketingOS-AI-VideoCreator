@@ -614,24 +614,6 @@ function MarketingApp() {
               <View style={{ flex: 1 }}>
                 <Card>
                   <Text style={{ color: C.textMuted }}>
-                    PROJEKTE
-                  </Text>
-
-                  <Text
-                    style={{
-                      color: C.text,
-                      fontSize: 27,
-                      fontWeight: '900',
-                    }}
-                  >
-                    {data.projects.length}
-                  </Text>
-                </Card>
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Card>
-                  <Text style={{ color: C.textMuted }}>
                     MARKEN
                   </Text>
 
@@ -643,6 +625,24 @@ function MarketingApp() {
                     }}
                   >
                     {data.brands.length}
+                  </Text>
+                </Card>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Card>
+                  <Text style={{ color: C.textMuted }}>
+                    PROJECTE
+                  </Text>
+
+                  <Text
+                    style={{
+                      color: C.text,
+                      fontSize: 27,
+                      fontWeight: '900',
+                    }}
+                  >
+                    {data.projects.length}
                   </Text>
                 </Card>
               </View>
