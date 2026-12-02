@@ -9,6 +9,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../theme/ThemeContext';
 
+const BANNER_DURATION_SECONDS = 4;
+
 export default function VideoProjectOverview({
   project,
   videoData,
@@ -40,14 +42,33 @@ export default function VideoProjectOverview({
   const durationPerScene =
     Number(videoData?.durationPerScene) || 7;
 
+  const formatLabels = {
+    portrait: 'Hochformat 9:16',
+    landscape: 'Querformat 16:9',
+    feed: 'Feed 4:5',
+  };
+
   const format =
-    videoData?.videoFormat === 'landscape'
-      ? 'Querformat 16:9'
-      : 'Hochformat 9:16';
+    formatLabels[videoData?.videoFormat] || 'Hochformat 9:16';
+
+  const hasBanner = Boolean(
+    videoData?.bannerUri ||
+      videoData?.bannerRootUri ||
+      draft.bannerUri ||
+      draft.bannerRootUri
+  );
+
+  const bannerStatus =
+    videoData?.bannerName ||
+    draft.bannerName ||
+    (hasBanner
+      ? 'Banner-Ordner ausgewählt (4s Endkarte)'
+      : 'Keine Endkarte ausgewählt');
 
   const estimatedDuration =
     Number(videoData?.totalDuration) ||
-    scenes.length * durationPerScene;
+    scenes.length * durationPerScene +
+      (scenes.length > 0 && hasBanner ? BANNER_DURATION_SECONDS : 0);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -160,6 +181,12 @@ export default function VideoProjectOverview({
           <InfoRow
             label="Videoformat"
             value={format}
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Banner-Endkarte"
+            value={bannerStatus}
             styles={styles}
           />
 
@@ -283,7 +310,6 @@ export default function VideoProjectOverview({
     </SafeAreaView>
   );
 }
-
 function InfoRow({ label, value, styles }) {
   return (
     <View style={styles.infoRow}>
