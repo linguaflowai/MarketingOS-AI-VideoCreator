@@ -452,7 +452,7 @@ export default function VideoStudioScreen({
     }
   }
 
-  async function sharePosting() {
+    async function sharePosting() {
     const content = [postingText.trim(), hashtags.trim()]
       .filter(Boolean)
       .join('\n\n');
@@ -467,12 +467,13 @@ export default function VideoStudioScreen({
 
     try {
       await Share.share({ message: content });
-    } catch (error) {        'Teilen fehlgeschlagen',
+    } catch (error) {
+      Alert.alert(
+        'Teilen fehlgeschlagen',
         error?.message || 'Der Beitrag konnte nicht geteilt werden.'
       );
     }
   }
-
   if (stage === 'overview') {
     const overviewProject = {
       ...(initialProject || {}),
