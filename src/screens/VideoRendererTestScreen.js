@@ -1399,7 +1399,8 @@ export default function VideoRendererTestScreen({
                 ? ` (${detectedScreenshotLanguage.code})`
                 : ''}
             </Text>
-          ) : null}              ? ` (${detectedScreenshotLanguage.code})`
+          ) : null}
+              ? ` (${detectedScreenshotLanguage.code})`
               : ''}
             </Text>
           ) : null}
