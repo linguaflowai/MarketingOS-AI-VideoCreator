@@ -24,26 +24,30 @@ export default function VideoProjectOverview({
   const C = useColors();
   const styles = createStyles(C);
 
+  const draft = project?.videoDraft || project || {};
   const scenes = Array.isArray(videoData?.scenes)
     ? videoData.scenes
     : [];
-
   const screenshotCount = Array.isArray(videoData?.screenshotUris)
     ? videoData.screenshotUris.length
     : 0;
 
   const projectName =
+    draft.title ||
     project?.name ||
-    project?.title ||
     'Videoprojekt';
 
   const durationPerScene =
     Number(videoData?.durationPerScene) || 7;
 
-  const videoFormat =
+  const format =
     videoData?.videoFormat === 'landscape'
       ? 'Querformat 16:9'
       : 'Hochformat 9:16';
+
+  const estimatedDuration =
+    Number(videoData?.totalDuration) ||
+    scenes.length * durationPerScene;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -55,36 +59,42 @@ export default function VideoProjectOverview({
           onPress={onBack}
           style={styles.backButton}
         >
-          <Text style={styles.backText}>Zurück zu den Projekten</Text>
+          <Text style={styles.backText}>
+            Zurück zu den Projekten
+          </Text>
         </TouchableOpacity>
 
-        <Text style={styles.heading}>Projektübersicht</Text>
+        <Text style={styles.heading}>
+          Projektübersicht
+        </Text>
 
         <Text style={styles.subtitle}>
-          Alle Inhalte und Einstellungen dieses Videoprojekts
-          befinden sich an einem zentralen Ort.
+          Hier findest du die Inhalte, Einstellungen und
+          bisherigen Ergebnisse dieses Videoprojekts.
         </Text>
 
         <View style={styles.card}>
-          <Text style={styles.eyebrow}>VIDEOPROJEKT</Text>
+          <Text style={styles.eyebrow}>
+            VIDEOPROJEKT
+          </Text>
 
           <Text style={styles.projectName}>
             {projectName}
           </Text>
 
-          <Text style={styles.description}>
+          <Text style={styles.projectGoal}>
             {project?.goal ||
-              project?.videoDraft?.goal ||
+              draft.goal ||
               'Noch keine Projektbeschreibung hinterlegt.'}
           </Text>
 
           <View style={styles.divider} />
 
           <InfoRow
-            label="Produkt / App"
+            label="App oder Produkt"
             value={
-              project?.videoDraft?.product ||
-              project?.videoDraft?.productName ||
+              draft.product ||
+              draft.productName ||
               'Noch nicht angegeben'
             }
             styles={styles}
@@ -93,8 +103,8 @@ export default function VideoProjectOverview({
           <InfoRow
             label="Zielgruppe"
             value={
-              project?.videoDraft?.audience ||
-              project?.videoDraft?.targetAudience ||
+              draft.audience ||
+              draft.targetAudience ||
               'Noch nicht angegeben'
             }
             styles={styles}
@@ -102,22 +112,32 @@ export default function VideoProjectOverview({
 
           <InfoRow
             label="Videosprache"
-            value={detectedVideoLanguage || 'Noch nicht erkannt'}
+            value={
+              detectedVideoLanguage ||
+              draft.language ||
+              draft.requestedLanguage ||
+              'Noch nicht festgelegt'
+            }
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Marketingziel"
+            value={draft.goal || 'Noch nicht festgelegt'}
             styles={styles}
           />
 
           <InfoRow
             label="Videostil"
-            value={
-              project?.videoDraft?.style ||
-              'Noch nicht festgelegt'
-            }
+            value={draft.style || 'Noch nicht festgelegt'}
             styles={styles}
           />
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Video und Szenen</Text>
+          <Text style={styles.sectionTitle}>
+            Video und Szenen
+          </Text>
 
           <View style={styles.stats}>
             <Stat
@@ -139,13 +159,25 @@ export default function VideoProjectOverview({
 
           <InfoRow
             label="Videoformat"
-            value={videoFormat}
+            value={format}
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Gesamtdauer"
+            value={
+              estimatedDuration > 0
+                ? `${estimatedDuration} Sekunden`
+                : 'Noch nicht berechnet'
+            }
             styles={styles}
           />
 
           {scenes.length > 0 ? (
             <View style={styles.sceneList}>
-              <Text style={styles.label}>Vorhandene Szenen</Text>
+              <Text style={styles.label}>
+                Szenenübersicht
+              </Text>
 
               {scenes.map((scene, index) => (
                 <View
@@ -170,7 +202,7 @@ export default function VideoProjectOverview({
                     {!!scene.voiceText && (
                       <Text
                         style={styles.sceneVoice}
-                        numberOfLines={2}
+                        numberOfLines={3}
                       >
                         {scene.voiceText}
                       </Text>
@@ -181,31 +213,38 @@ export default function VideoProjectOverview({
             </View>
           ) : (
             <Text style={styles.emptyText}>
-              Noch keine Szenen erstellt. Öffne den Renderer,
-              um deine Screenshots zu analysieren.
+              Für dieses Projekt wurden noch keine Szenen
+              erstellt. Öffne den Renderer, um Screenshots
+              auszuwählen und die Szenen zu bearbeiten.
             </Text>
           )}
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>TikTok-Beitrag</Text>
+          <Text style={styles.sectionTitle}>
+            TikTok-Beitrag
+          </Text>
 
-          {!!postingText ? (
+          {postingText ? (
             <View style={styles.postingBlock}>
-              <Text style={styles.label}>Beschreibung</Text>
+              <Text style={styles.label}>
+                Beitragsbeschreibung
+              </Text>
               <Text style={styles.postingText}>
                 {postingText}
               </Text>
             </View>
           ) : (
             <Text style={styles.emptyText}>
-              Noch keine TikTok-Beschreibung vorhanden.
+              Noch keine TikTok-Beschreibung gespeichert.
             </Text>
           )}
 
-          {!!hashtags ? (
+          {hashtags ? (
             <View style={styles.postingBlock}>
-              <Text style={styles.label}>Hashtags</Text>
+              <Text style={styles.label}>
+                Hashtags
+              </Text>
               <Text style={styles.hashtags}>
                 {hashtags}
               </Text>
@@ -248,8 +287,12 @@ export default function VideoProjectOverview({
 function InfoRow({ label, value, styles }) {
   return (
     <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
+      <Text style={styles.infoLabel}>
+        {label}
+      </Text>
+      <Text style={styles.infoValue}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -257,8 +300,12 @@ function InfoRow({ label, value, styles }) {
 function Stat({ value, label, styles }) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>
+        {value}
+      </Text>
+      <Text style={styles.statLabel}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -318,7 +365,7 @@ function createStyles(C) {
       fontWeight: '800',
       marginTop: 7,
     },
-    description: {
+    projectGoal: {
       color: C.textMuted,
       fontSize: 13,
       lineHeight: 20,
@@ -342,8 +389,8 @@ function createStyles(C) {
     infoValue: {
       color: C.text,
       fontSize: 13,
-      marginTop: 4,
       lineHeight: 19,
+      marginTop: 4,
     },
     sectionTitle: {
       color: C.text,
