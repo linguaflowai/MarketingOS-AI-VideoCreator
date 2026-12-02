@@ -90,7 +90,7 @@ const MODEL_OVERRIDE_PREFIX = 'marketingos:ai:model:';
 const HEALED_MODEL_PREFIX = 'marketingos:ai:healed:';
 
 const POLICY_URL =
-  'https://raw.githubusercontent.com/linguaflowai/MarketingOS-AI-VideoCreator/main/ai-model-policy.json';
+  'https://githubusercontent.com';
 
 const REQUEST_TIMEOUT = 60000;
 const POLICY_TIMEOUT = 8000;
@@ -193,7 +193,6 @@ const BUILT_IN_POLICY: ModelPolicy = {
   ],
   groq: [],
 };
-
 /* =========================================================
    POLICY
 ========================================================= */
@@ -422,7 +421,6 @@ function redactMessage(message: string): string {
       'Bearer [TOKEN]',
     );
 }
-
 function classifyError(
   status: number,
   message: string,
@@ -576,6 +574,7 @@ async function readError(
     return `HTTP ${response.status}`;
   }
 }
+
 /* =========================================================
    GEMINI MODEL DISCOVERY
 ========================================================= */
@@ -584,8 +583,13 @@ async function listGeminiModels(
   apiKey: string,
 ): Promise<GeminiModelInfo[]> {
   const response = await fetchWithTimeout(
-    `${PROVIDER_INFO.gemini.base}/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`,
-    { method: 'GET' },
+    `${PROVIDER_INFO.gemini.base}/models?pageSize=1000`,
+    {
+      method: 'GET',
+      headers: {
+        'x-goog-api-key': apiKey,
+      },
+    },
   );
 
   if (!response.ok) {
@@ -765,12 +769,11 @@ async function getApprovedGroqModels(
    * beweist keine kostenlose Nutzung.
    */
 
-  return (policy.groq ?? [hi])
+  return (policy.groq ?? [])
     .filter(isApprovedModel)
     .map((model) => model.id)
     .filter((id) => availableIds.has(id));
 }
-
 /* =========================================================
    GEMINI SELF-HEALING
 ========================================================= */
@@ -806,10 +809,11 @@ export async function healGemini():
       await waitForRequestGap();
 
       const response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
           headers: {
+            'x-goog-api-key': apiKey,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -975,6 +979,7 @@ async function groqModelChain():
       array.indexOf(model) === index,
   );
 }
+
 /* =========================================================
    REQUEST BUILDERS
 ========================================================= */
@@ -1033,7 +1038,6 @@ function buildGroqMessages(
 
   return messages;
 }
-
 /* =========================================================
    PROBE
 ========================================================= */
@@ -1056,10 +1060,11 @@ async function probe(
 
     if (provider === 'gemini') {
       response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
           headers: {
+            'x-goog-api-key': apiKey,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -1265,10 +1270,11 @@ async function runProvider(
         }
 
         response = await fetchWithTimeout(
-          `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent`,
           {
             method: 'POST',
             headers: {
+              'x-goog-api-key': apiKey,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify(body),
@@ -1450,8 +1456,12 @@ function getImageMimeType(uri: string): string {
     return 'image/webp';
   }
 
+  if (cleanUri.endsWith('.heic')) {
+    return 'image/heic';
+  }
+
   throw new AiError(
-    'Ein Screenshot besitzt ein nicht unterstütztes Bildformat. Bitte verwende JPG, JPEG, PNG oder WEBP.',
+    'Ein Screenshot besitzt ein nicht unterstütztes Bildformat. Bitte verwende JPG, JPEG, PNG, WEBP oder HEIC.',
     'unknown',
     'gemini',
   );
@@ -1686,8 +1696,7 @@ export async function analyzeScreenshotsWithGemini(
     },
     ...imageParts,
   ];
-
-  let lastError: AiErrorKind = 'model';
+    let lastError: AiErrorKind = 'model';
 
   for (const model of models) {
     if (isModelBlocked('gemini', model)) {
@@ -1698,10 +1707,11 @@ export async function analyzeScreenshotsWithGemini(
 
     try {
       const response = await fetchWithTimeout(
-        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `${PROVIDER_INFO.gemini.base}/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
           headers: {
+            'x-goog-api-key': apiKey,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
