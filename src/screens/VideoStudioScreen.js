@@ -12,13 +12,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useColors } from '../theme/ThemeContext';
 import { generateText } from '../services/ai/aiClients';
 import VideoRendererTestScreen from './VideoRendererTestScreen';
-
-const STORAGE_KEY = '@marketingos_video_drafts';
+import VideoProjectOverview from './VideoProjectOverview';
 
 const LANGUAGES = [
   'Deutsch', 'English', 'Español', 'Français', 'Italiano',
@@ -129,7 +127,10 @@ export default function VideoStudioScreen({
 
   const existingDraft = initialProject?.videoDraft || initialProject || null;
 
-  const [stage, setStage] = useState('project');
+  const [stage, setStage] = useState(
+    initialProject ? 'overview' : 'project'
+  );
+
   const [title, setTitle] = useState(
     existingDraft?.title || initialProject?.name || ''
   );
@@ -212,7 +213,7 @@ export default function VideoStudioScreen({
     setAudience(draft.audience || draft.targetAudience || '');
     setLanguage(draft.requestedLanguage || 'Deutsch');
     setCustomLanguage('');
-    setGoal(draft.goal || GOALS[0]);
+    setGoal(draft.goal || initialProject.goal || GOALS[0]);
     setStyle(draft.style || STYLES[0]);
     setPostingText(draft.posting?.description || '');
     setHashtags(draft.posting?.hashtags || '');
@@ -231,7 +232,7 @@ export default function VideoStudioScreen({
       totalDuration: Number(draft.totalDuration) || 0,
     });
 
-    setStage('project');
+    setStage('overview');
   }, [initialProject?.id]);
 
   const selectedLanguage = customLanguage.trim() || language;
@@ -272,13 +273,8 @@ export default function VideoStudioScreen({
         : previous.screenshotNames,
     }));
 
-    if (
-      Object.prototype.hasOwnProperty.call(data, 'scenes') ||
-      Object.prototype.hasOwnProperty.call(data, 'detectedLanguage')
-    ) {
-      setPostingText('');
-      setHashtags('');
-    }
+    // Vorhandener TikTok-Text und Hashtags bleiben beim Aktualisieren
+    // der Szenen und der erkannten Sprache erhalten.
   }
 
   function startRenderer() {
@@ -298,9 +294,14 @@ export default function VideoStudioScreen({
       return;
     }
 
-    setStage('renderer');
+    if (initialProject) {
+      setStage('overview');
+    } else {
+      setStage('renderer');
+    }
   }
-    async function generateTikTokPosting() {
+
+  async function generateTikTokPosting() {
     if (generatingPosting) return;
 
     setGeneratingPosting(true);
@@ -391,8 +392,7 @@ export default function VideoStudioScreen({
       setGeneratingPosting(false);
     }
   }
-
-  async function saveDraft() {
+    async function saveDraft() {
     if (!title.trim()) {
       Alert.alert(
         'Projektname fehlt',
@@ -404,10 +404,6 @@ export default function VideoStudioScreen({
     setSaving(true);
 
     try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY);
-      const drafts = stored ? JSON.parse(stored) : [];
-      const safeDrafts = Array.isArray(drafts) ? drafts : [];
-
       const draft = {
         id: projectId,
         projectId,
@@ -437,31 +433,18 @@ export default function VideoStudioScreen({
         updatedAt: new Date().toISOString(),
       };
 
-      const updated = [
-        draft,
-        ...safeDrafts.filter(item =>
-          item.id !== projectId &&
-          item.projectId !== projectId
-        ),
-      ];
-
-      await AsyncStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(updated)
-      );
-
-      if (onSave) {
+      if (typeof onSave === 'function') {
         onSave(draft);
       }
 
       Alert.alert(
         'Gespeichert',
-        'Dein Videoprojekt mit Szenen, Screenshot-Daten und TikTok-Beitrag wurde gespeichert.'
+        'Dein Videoprojekt mit Szenen, Screenshot-Daten und TikTok-Beitrag wurde im ausgewählten Projekt gespeichert.'
       );
     } catch (error) {
       Alert.alert(
         'Speichern fehlgeschlagen',
-        error?.message || 'Der Entwurf konnte nicht gespeichert werden.'
+        error?.message || 'Das Projekt konnte nicht gespeichert werden.'
       );
     } finally {
       setSaving(false);
@@ -491,12 +474,61 @@ export default function VideoStudioScreen({
     }
   }
 
+  if (stage === 'overview') {
+    const overviewProject = {
+      ...(initialProject || {}),
+      id: projectId,
+      name: title.trim(),
+      goal,
+      videoDraft: {
+        id: projectId,
+        projectId,
+        title: title.trim(),
+        product: product.trim(),
+        audience: audience.trim(),
+        requestedLanguage: selectedLanguage,
+        detectedLanguage: rendererData.detectedLanguage,
+        scenes: rendererData.scenes,
+        screenshotUris: rendererData.screenshotUris,
+        screenshotNames: rendererData.screenshotNames,
+        durationPerScene: rendererData.durationPerScene,
+        format: rendererData.videoFormat,
+        totalDuration: rendererData.totalDuration,
+        goal,
+        style,
+        posting: {
+          platform: 'TikTok',
+          language: detectedVideoLanguage,
+          description: postingText,
+          hashtags: hashtags.trim(),
+        },
+      },
+    };
+
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <VideoProjectOverview
+          project={overviewProject}
+          videoData={rendererData}
+          postingText={postingText}
+          hashtags={hashtags}
+          detectedVideoLanguage={detectedVideoLanguage}
+          saving={saving}
+          onBack={onBack}
+          onContinue={() => setStage('renderer')}
+          onEdit={() => setStage('project')}
+          onSave={saveDraft}
+        />
+      </SafeAreaView>
+    );
+  }
+
   if (stage === 'renderer') {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.rendererContainer}>
           <VideoRendererTestScreen
-            onBack={() => setStage('project')}
+            onBack={() => setStage('overview')}
             onProjectDataChange={handleProjectDataChange}
             projectBrief={createProjectBrief()}
             initialProject={{
@@ -590,7 +622,8 @@ export default function VideoStudioScreen({
         </ScrollView>
       </SafeAreaView>
     );
-}
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -603,7 +636,13 @@ export default function VideoStudioScreen({
         >
           <View style={styles.header}>
             <TouchableOpacity
-              onPress={onBack}
+              onPress={() => {
+                if (initialProject) {
+                  setStage('overview');
+                } else {
+                  onBack?.();
+                }
+              }}
               style={styles.backButton}
             >
               <Text style={styles.backText}>Zurück</Text>
@@ -612,8 +651,9 @@ export default function VideoStudioScreen({
             <Text style={styles.heading}>Video Studio</Text>
 
             <Text style={styles.subtitle}>
-              Erstelle ein Projekt und arbeite anschließend direkt
-              im integrierten Video-Renderer weiter.
+              Bearbeite die Projektdetails. Alle Szenen, Screenshots
+              und TikTok-Inhalte bleiben dem ausgewählten Projekt
+              zugeordnet.
             </Text>
           </View>
 
@@ -704,7 +744,9 @@ export default function VideoStudioScreen({
               onPress={startRenderer}
             >
               <Text style={styles.primaryButtonText}>
-                Projekt erstellen und Video-Renderer öffnen
+                {initialProject
+                  ? 'Änderungen übernehmen'
+                  : 'Projekt erstellen und Video-Renderer öffnen'}
               </Text>
             </TouchableOpacity>
           </View>
