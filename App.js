@@ -384,8 +384,7 @@ function MarketingApp() {
           : {}),
         id: projectId,
         name:
-          existing?.name ||
-          selectedProject?.name ||
+          existing?.name ||          selectedProject?.name ||
           draft.title ||
           'Video-Projekt',
         goal:
@@ -696,14 +695,7 @@ function MarketingApp() {
                 />
               </View>
 
-              <View style={{ marginTop: 10 }}>
-                <Btn
-                  title="Video-Renderer testen"
-                  secondary
-                  onPress={() => setTab('renderer-test')}
-                />
-              </View>
-            </Card>
+</Card>
 
             <Pressable onPress={() => setTab('renderer-test')}>
               <Card>
@@ -716,18 +708,7 @@ function MarketingApp() {
               </Card>
             </Pressable>
 
-            <Pressable onPress={() => setTab('renderer-test')}>
-              <Card>
-                <Text style={{ color: C.text, fontWeight: '700' }}>
-                  05  Videoexport
-                </Text>
-                <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Zum Video-Renderer wechseln.
-                </Text>
-              </Card>
-            </Pressable>
-
-            <Card>
+<Card>
               <ThemeSelector />
             </Card>
           </>
