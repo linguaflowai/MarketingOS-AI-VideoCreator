@@ -29,8 +29,8 @@ import {
 
 const tabs = [
   ['home', 'Übersicht', '⌂'],
-  ['projects', 'Projekte', '▣'],
   ['brands', 'Marken', '◇'],
+  ['projects', 'Projekte', '▣'],
   ['create', 'Erstellen', '＋'],
   ['video', 'Video Studio', '▶'],
   ['ai', 'KI', '⚙'],
