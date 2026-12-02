@@ -30,6 +30,16 @@ internal class AnimatedSceneTextOverlay(
             style = Paint.Style.FILL
         }
 
+    private val borderPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
+
+    private val dividerPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
     private val titlePaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(
@@ -95,12 +105,12 @@ internal class AnimatedSceneTextOverlay(
 
         val horizontalMargin = width * 0.075f
         val panelWidth = width - horizontalMargin * 2f
-        val innerPadding = 42f * scaleFactor
+        val innerPadding = 44f * scaleFactor
         val textMaxWidth = panelWidth - innerPadding * 2f
         val maxPanelHeight = height * 0.46f
 
         val baseTitleSize = 68f * scaleFactor
-        val baseSubtitleSize = 52f * scaleFactor
+        val baseSubtitleSize = 50f * scaleFactor
 
         var titleSize = baseTitleSize
         var subtitleSize = baseSubtitleSize
@@ -112,10 +122,6 @@ internal class AnimatedSceneTextOverlay(
         var subtitleLineHeight = 0f
         var contentHeight = 0f
 
-        /*
-         * Die Schrift wird schrittweise verkleinert, bis der gesamte
-         * Text in die verfügbare Kartenhöhe passt.
-         */
         var attempts = 0
 
         while (true) {
@@ -157,7 +163,7 @@ internal class AnimatedSceneTextOverlay(
                     currentTitleLines.isNotEmpty() &&
                     currentSubtitleLines.isNotEmpty()
                 ) {
-                    8f * scaleFactor
+                    22f * scaleFactor
                 } else {
                     0f
                 }
@@ -184,34 +190,64 @@ internal class AnimatedSceneTextOverlay(
             attempts++
         }
 
-        /*
-         * Helle Screenshots erhalten eine helle Karte mit dunkler Schrift.
-         * Dunkle Screenshots erhalten eine dunkle Karte mit heller Schrift.
-         */
         val panelColor =
             if (isLightScreenshot) {
                 Color.rgb(255, 255, 255)
             } else {
-                Color.rgb(8, 15, 28)
+                Color.rgb(10, 18, 34)
+            }
+
+        val borderColor =
+            if (isLightScreenshot) {
+                Color.rgb(214, 224, 238)
+            } else {
+                Color.rgb(56, 82, 118)
+            }
+
+        val accentColor =
+            if (isLightScreenshot) {
+                Color.rgb(14, 165, 233)
+            } else {
+                Color.rgb(56, 189, 248)
             }
 
         val textColor =
             if (isLightScreenshot) {
-                Color.rgb(18, 27, 42)
+                Color.rgb(15, 23, 42)
             } else {
                 Color.rgb(255, 255, 255)
             }
 
         val subtitleColor =
             if (isLightScreenshot) {
-                Color.rgb(65, 77, 94)
+                Color.rgb(58, 72, 92)
             } else {
-                Color.rgb(220, 230, 243)
+                Color.rgb(218, 229, 245)
             }
 
         backgroundPaint.color = panelColor
         backgroundPaint.alpha =
-            (238f * alpha).toInt().coerceIn(0, 255)
+            (242f * alpha).toInt().coerceIn(0, 255)
+        backgroundPaint.setShadowLayer(
+            26f * scaleFactor,
+            0f,
+            10f * scaleFactor,
+            Color.argb(
+                (90f * alpha).toInt().coerceIn(0, 255),
+                0,
+                0,
+                0
+            )
+        )
+
+        borderPaint.color = borderColor
+        borderPaint.strokeWidth = 2.5f * scaleFactor
+        borderPaint.alpha =
+            (190f * alpha).toInt().coerceIn(0, 255)
+
+        dividerPaint.color = accentColor
+        dividerPaint.alpha =
+            (230f * alpha).toInt().coerceIn(0, 255)
 
         titlePaint.color = textColor
         titlePaint.alpha =
@@ -221,24 +257,17 @@ internal class AnimatedSceneTextOverlay(
         subtitlePaint.alpha =
             (255f * alpha).toInt().coerceIn(0, 255)
 
-        val titleHeight =
-            titleLines.size * titleLineHeight
-
-        val subtitleHeight =
-            subtitleLines.size * subtitleLineHeight
+        val hasBoth =
+            titleLines.isNotEmpty() &&
+            subtitleLines.isNotEmpty()
 
         val spacing =
-            if (
-                titleLines.isNotEmpty() &&
-                subtitleLines.isNotEmpty()
-            ) {
-                8f * scaleFactor
-            } else {
-                0f
-            }
+            if (hasBoth) 22f * scaleFactor else 0f
 
         contentHeight =
-            titleHeight + subtitleHeight + spacing
+            (titleLines.size * titleLineHeight) +
+            (subtitleLines.size * subtitleLineHeight) +
+            spacing
 
         val panelHeight =
             contentHeight + innerPadding * 2f
@@ -246,38 +275,34 @@ internal class AnimatedSceneTextOverlay(
         val left = horizontalMargin
         val right = width - horizontalMargin
 
-        // Die Karte sitzt etwas höher im Bild.
         val centerY = height * 0.56f
         val top = centerY - panelHeight / 2f
         val bottom = centerY + panelHeight / 2f
+        val cornerRadius = 32f * scaleFactor
 
         val slideOffset =
             24f * scaleFactor * (1f - fadeIn)
 
         val saveCount = canvas.save()
 
-        canvas.translate(
-            0f,
-            slideOffset
-        )
+        canvas.translate(0f, slideOffset)
+
+        val panelRect = RectF(left, top, right, bottom)
 
         canvas.drawRoundRect(
-            RectF(
-                left,
-                top,
-                right,
-                bottom
-            ),
-            30f * scaleFactor,
-            30f * scaleFactor,
+            panelRect,
+            cornerRadius,
+            cornerRadius,
             backgroundPaint
         )
 
-        /*
-         * Kein linker Akzentbalken und keine Seitenpanel-Optik.
-         * Alle Textzeilen werden horizontal zentriert gezeichnet.
-         */
-        var baseline =
+        canvas.drawRoundRect(
+            panelRect,
+            cornerRadius,
+            cornerRadius,
+            borderPaint
+        )
+                var baseline =
             top + innerPadding - titlePaint.fontMetrics.ascent
 
         titleLines.forEach { line ->
@@ -292,12 +317,26 @@ internal class AnimatedSceneTextOverlay(
         }
 
         if (subtitleLines.isNotEmpty()) {
-            /*
-             * Wichtig: Hier wird nur der definierte Abstand addiert.
-             * Die zusätzliche Verschiebung um die gesamte Untertitel-
-             * Schriftgröße wurde entfernt.
-             */
-            baseline += spacing
+            if (hasBoth) {
+                val dividerWidth = 96f * scaleFactor
+                val dividerHeight = 5f * scaleFactor
+                val dividerTop =
+                    baseline + titlePaint.fontMetrics.ascent + (spacing * 0.38f)
+
+                canvas.drawRoundRect(
+                    RectF(
+                        (width - dividerWidth) / 2f,
+                        dividerTop,
+                        (width + dividerWidth) / 2f,
+                        dividerTop + dividerHeight
+                    ),
+                    dividerHeight / 2f,
+                    dividerHeight / 2f,
+                    dividerPaint
+                )
+
+                baseline += spacing
+            }
 
             subtitleLines.forEach { line ->
                 canvas.drawText(
@@ -333,6 +372,7 @@ internal class AnimatedSceneTextOverlay(
 
         val lines = mutableListOf<String>()
         var currentLine = ""
+        var truncated = false
 
         for (word in words) {
             val candidate =
@@ -353,6 +393,7 @@ internal class AnimatedSceneTextOverlay(
             }
 
             if (lines.size >= maxLines) {
+                truncated = true
                 break
             }
 
@@ -361,7 +402,6 @@ internal class AnimatedSceneTextOverlay(
                 continue
             }
 
-            // Sehr lange Wörter ohne Leerzeichen aufteilen.
             var fragment = ""
 
             for (character in word) {
@@ -375,6 +415,7 @@ internal class AnimatedSceneTextOverlay(
                     fragment = character.toString()
 
                     if (lines.size >= maxLines) {
+                        truncated = true
                         break
                     }
                 } else {
@@ -383,27 +424,22 @@ internal class AnimatedSceneTextOverlay(
             }
 
             if (lines.size >= maxLines) {
+                truncated = true
                 break
             }
 
             currentLine = fragment
         }
 
-        if (
-            currentLine.isNotEmpty() &&
-            lines.size < maxLines
-        ) {
-            lines.add(currentLine)
+        if (currentLine.isNotEmpty()) {
+            if (lines.size < maxLines) {
+                lines.add(currentLine)
+            } else {
+                truncated = true
+            }
         }
 
-        /*
-         * Falls die maximale Zeilenzahl erreicht ist, wird das Ende
-         * mit Auslassungspunkten gekennzeichnet.
-         */
-        if (
-            lines.size == maxLines &&
-            lines.isNotEmpty()
-        ) {
+        if (truncated && lines.isNotEmpty()) {
             val lastIndex = lines.lastIndex
             var lastLine = lines[lastIndex]
 
