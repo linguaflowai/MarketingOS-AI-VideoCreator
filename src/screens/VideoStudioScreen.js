@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useColors } from '../theme/ThemeContext';
 import { generateText } from '../services/ai/aiClients';
@@ -123,7 +123,6 @@ export default function VideoStudioScreen({
   initialProject = null,
 }) {
   const C = useColors();
-  const insets = useSafeAreaInsets();
   const styles = createStyles(C);
 
   const existingDraft = initialProject?.videoDraft || initialProject || null;
@@ -453,7 +452,7 @@ export default function VideoStudioScreen({
     }
   }
 
-    async function sharePosting() {
+  async function sharePosting() {
     const content = [postingText.trim(), hashtags.trim()]
       .filter(Boolean)
       .join('\n\n');
@@ -474,8 +473,9 @@ export default function VideoStudioScreen({
         error?.message || 'Der Beitrag konnte nicht geteilt werden.'
       );
     }
-    }
-    if (stage === 'overview') {
+  }
+
+  if (stage === 'overview') {
     const overviewProject = {
       ...(initialProject || {}),
       id: projectId,
@@ -505,8 +505,7 @@ export default function VideoStudioScreen({
         },
       },
     };
-
-    return (
+        return (
       <SafeAreaView style={styles.safeArea}>
         <VideoProjectOverview
           project={overviewProject}
@@ -526,9 +525,13 @@ export default function VideoStudioScreen({
 
   if (stage === 'renderer') {
     return (
-      <View style={styles.safeArea}>
+      <SafeAreaView
+        style={styles.safeArea}
+        edges={['bottom']}
+      >
         <View style={styles.rendererContainer}>
           <VideoRendererTestScreen
+            embedded
             onBack={() => setStage('overview')}
             onProjectDataChange={handleProjectDataChange}
             projectBrief={createProjectBrief()}
@@ -551,10 +554,7 @@ export default function VideoStudioScreen({
 
         <ScrollView
           style={styles.projectFooter}
-          contentContainerStyle={[
-            styles.projectFooterContent,
-            { paddingBottom: 24 + insets.bottom },
-          ]}
+          contentContainerStyle={styles.projectFooterContent}
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
           showsVerticalScrollIndicator
@@ -624,7 +624,7 @@ export default function VideoStudioScreen({
             </Text>
           </TouchableOpacity>
         </ScrollView>
-      </View>
+      </SafeAreaView>
     );
   }
 
