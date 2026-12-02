@@ -392,7 +392,8 @@ export default function VideoStudioScreen({
       setGeneratingPosting(false);
     }
   }
-    async function saveDraft() {
+
+  async function saveDraft() {
     if (!title.trim()) {
       Alert.alert(
         'Projektname fehlt',
@@ -466,9 +467,7 @@ export default function VideoStudioScreen({
 
     try {
       await Share.share({ message: content });
-    } catch (error) {
-      Alert.alert(
-        'Teilen fehlgeschlagen',
+    } catch (error) {        'Teilen fehlgeschlagen',
         error?.message || 'Der Beitrag konnte nicht geteilt werden.'
       );
     }
@@ -918,7 +917,7 @@ function createStyles(C) {
       minHeight: 0,
     },
     projectFooter: {
-      height: '42%',
+      height: '30%',
       flexGrow: 0,
       flexShrink: 0,
       backgroundColor: C.background,
