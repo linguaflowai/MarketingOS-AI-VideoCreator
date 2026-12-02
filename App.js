@@ -178,6 +178,7 @@ function MarketingApp() {
   const [tab, setTab] = useState('home');
   const [data, setData] = useState(initial);
   const [brand, setBrand] = useState('');
+  const [projectBrandId, setProjectBrandId] = useState('');
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [ready, setReady] = useState(false);
@@ -248,6 +249,7 @@ function MarketingApp() {
     setEditingProjectId(null);
     setName('');
     setGoal('');
+    setProjectBrandId('');
     setTab('create');
   };
 
@@ -255,6 +257,7 @@ function MarketingApp() {
     setEditingProjectId(project.id);
     setName(project.name || '');
     setGoal(project.goal || '');
+    setProjectBrandId(project.brandId || '');
     setTab('create');
   };
 
@@ -273,6 +276,7 @@ function MarketingApp() {
                 ...project,
                 name: name.trim(),
                 goal: goal.trim(),
+                brandId: projectBrandId || null,
               }
             : project
         ),
@@ -282,6 +286,7 @@ function MarketingApp() {
         id: String(Date.now()),
         name: name.trim(),
         goal: goal.trim(),
+        brandId: projectBrandId || null,
       };
 
       setData(current => ({
@@ -292,6 +297,7 @@ function MarketingApp() {
 
     setName('');
     setGoal('');
+    setProjectBrandId('');
     setEditingProjectId(null);
     setTab('projects');
   };
@@ -392,7 +398,7 @@ function MarketingApp() {
           ...draft,
           projectId,
         },
-        updatedAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
       };
 
       return {
@@ -775,12 +781,22 @@ function MarketingApp() {
                     {project.goal || 'Keine Beschreibung'}
                   </Text>
 
+                  <Text
+                    style={{
+                      color: C.accent,
+                      marginTop: 6,
+                      fontSize: 12,
+                      fontWeight: '700',
+                    }}
+                  >
+                    Marke: {data.brands.find(item => item.id === project.brandId)?.name || 'Noch keiner Marke zugeordnet'}
+                  </Text>
+
                   <View style={{ marginTop: 14, gap: 9 }}>
                     <Btn
                       title="Projekt im Video Studio öffnen"
                       onPress={() => openProject(project)}
                     />
-
                     <Btn
                       title="Projekt bearbeiten"
                       secondary
@@ -845,7 +861,12 @@ function MarketingApp() {
               </View>
             </Card>
 
-            {data.brands.map(item => (
+            {data.brands.map(item => {
+              const brandProjects = data.projects.filter(
+                project => project.brandId === item.id
+              );
+
+              return (
               <Card key={item.id}>
                 <Text
                   style={{
@@ -865,8 +886,76 @@ function MarketingApp() {
                 >
                   {item.description}
                 </Text>
+
+                <Text
+                  style={{
+                    color: C.accent,
+                    fontWeight: '800',
+                    marginTop: 14,
+                    marginBottom: 8,
+                  }}
+                >
+                  Zugehörige Projekte ({brandProjects.length})
+                </Text>
+
+                {brandProjects.length === 0 ? (
+                  <Text style={{ color: C.textMuted }}>
+                    Dieser Marke sind noch keine Projekte zugeordnet.
+                  </Text>
+                ) : (
+                  brandProjects.map(project => (
+                    <View
+                      key={project.id}
+                      style={{
+                        paddingVertical: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: C.cardBorder,
+                      }}
+                    >
+                      <Text style={{ color: C.text, fontWeight: '800' }}>
+                        {project.name}
+                      </Text>
+                      <Text style={{ color: C.textMuted, marginTop: 3 }}>
+                        {project.goal || 'Keine Beschreibung'}
+                      </Text>
+                      <View style={{ marginTop: 9, gap: 8 }}>
+                        <Btn
+                          title="Projekt öffnen"
+                          onPress={() => openProject(project)}
+                        />
+                        <Btn
+                          title="Projekt bearbeiten"
+                          secondary
+                          onPress={() => editProject(project)}
+                        />
+                      </View>
+                    </View>
+                  ))
+                )}
               </Card>
-            ))}
+              );
+            })}
+
+            {data.projects.some(project => !project.brandId || !data.brands.some(item => item.id === project.brandId)) && (
+              <Card>
+                <Text style={{ color: C.text, fontWeight: '800' }}>
+                  Noch keiner Marke zugeordnet
+                </Text>
+                {data.projects
+                  .filter(project => !project.brandId || !data.brands.some(item => item.id === project.brandId))
+                  .map(project => (
+                    <View key={project.id} style={{ marginTop: 10 }}>
+                      <Text style={{ color: C.text, fontWeight: '700' }}>
+                        {project.name}
+                      </Text>
+                      <View style={{ marginTop: 8, gap: 8 }}>
+                        <Btn title="Projekt öffnen" onPress={() => openProject(project)} />
+                        <Btn title="Projekt bearbeiten" secondary onPress={() => editProject(project)} />
+                      </View>
+                    </View>
+                  ))}
+              </Card>
+            )}
           </>
         )}
 
@@ -903,6 +992,53 @@ function MarketingApp() {
                   marginTop: 17,
                 }}
               >
+                Zugehörige Marke
+              </Text>
+
+              <View style={{ marginTop: 9, gap: 8 }}>
+                <Pressable
+                  onPress={() => setProjectBrandId('')}
+                  style={{
+                    padding: 12,
+                    borderRadius: 11,
+                    borderWidth: 1,
+                    borderColor: !projectBrandId ? C.accent : C.cardBorder,
+                    backgroundColor: !projectBrandId ? C.accentSoft : C.background,
+                  }}
+                >
+                  <Text style={{ color: !projectBrandId ? C.accentText : C.text }}>
+                    Keine Marke zuordnen
+                  </Text>
+                </Pressable>
+                {data.brands.map(item => {
+                  const active = projectBrandId === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setProjectBrandId(item.id)}
+                      style={{
+                        padding: 12,
+                        borderRadius: 11,
+                        borderWidth: 1,
+                        borderColor: active ? C.accent : C.cardBorder,
+                        backgroundColor: active ? C.accentSoft : C.background,
+                      }}
+                    >
+                      <Text style={{ color: active ? C.accentText : C.text, fontWeight: '700' }}>
+                        {item.name}{active ? '  ✓' : ''}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text
+                style={{
+                  color: C.text,
+                  fontWeight: '800',
+                  marginTop: 17,
+                }}
+              >
                 Ziel / Beschreibung
               </Text>
 
@@ -931,6 +1067,7 @@ function MarketingApp() {
                         setEditingProjectId(null);
                         setName('');
                         setGoal('');
+                        setProjectBrandId('');
                         setTab('projects');
                       }}
                     />
