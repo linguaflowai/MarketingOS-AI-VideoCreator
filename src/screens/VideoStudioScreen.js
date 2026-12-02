@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -58,13 +58,6 @@ function getDetectedVideoLanguage(detectedLanguage, fallback) {
     fallback
   );
 }
-
-/*
- * Field und ChoiceList stehen bewusst außerhalb von
- * VideoStudioScreen. Dadurch bleiben ihre Komponenten-Typen
- * bei jedem Render-Durchlauf stabil und TextInput verliert
- * beim Tippen nicht seinen Fokus.
- */
 
 function Field({
   styles,
@@ -126,34 +119,120 @@ function ChoiceList({
   );
 }
 
-export default function VideoStudioScreen({ onBack, onSave }) {
+export default function VideoStudioScreen({
+  onBack,
+  onSave,
+  initialProject = null,
+}) {
   const C = useColors();
   const styles = createStyles(C);
 
-  const [stage, setStage] = useState('project');
-  const [title, setTitle] = useState('');
-  const [product, setProduct] = useState('');
-  const [audience, setAudience] = useState('');
-  const [language, setLanguage] = useState('Deutsch');
-  const [customLanguage, setCustomLanguage] = useState('');
-  const [goal, setGoal] = useState(GOALS[0]);
-  const [style, setStyle] = useState(STYLES[0]);
+  const existingDraft = initialProject?.videoDraft || initialProject || null;
 
-  const [projectId, setProjectId] = useState(createId());
-  const [postingText, setPostingText] = useState('');
-  const [hashtags, setHashtags] = useState('');
+  const [stage, setStage] = useState('project');
+  const [title, setTitle] = useState(
+    existingDraft?.title || initialProject?.name || ''
+  );
+  const [product, setProduct] = useState(
+    existingDraft?.product || existingDraft?.productName || ''
+  );
+  const [audience, setAudience] = useState(
+    existingDraft?.audience || existingDraft?.targetAudience || ''
+  );
+  const [language, setLanguage] = useState(
+    existingDraft?.requestedLanguage || 'Deutsch'
+  );
+  const [customLanguage, setCustomLanguage] = useState('');
+  const [goal, setGoal] = useState(
+    existingDraft?.goal || GOALS[0]
+  );
+  const [style, setStyle] = useState(
+    existingDraft?.style || STYLES[0]
+  );
+
+  const [projectId, setProjectId] = useState(
+    String(initialProject?.id || createId())
+  );
+
+  const [postingText, setPostingText] = useState(
+    existingDraft?.posting?.description || ''
+  );
+  const [hashtags, setHashtags] = useState(
+    existingDraft?.posting?.hashtags || ''
+  );
   const [generatingPosting, setGeneratingPosting] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [rendererData, setRendererData] = useState({
-    detectedLanguage: null,
-    scenes: [],
-    screenshotUris: [],
-    screenshotNames: [],
-    durationPerScene: 4,
-    videoFormat: 'portrait',
-    totalDuration: 0,
+    detectedLanguage: existingDraft?.detectedLanguage || null,
+    scenes: Array.isArray(existingDraft?.scenes)
+      ? existingDraft.scenes
+      : [],
+    screenshotUris: Array.isArray(existingDraft?.screenshotUris)
+      ? existingDraft.screenshotUris
+      : [],
+    screenshotNames: Array.isArray(existingDraft?.screenshotNames)
+      ? existingDraft.screenshotNames
+      : [],
+    durationPerScene: Number(existingDraft?.durationPerScene) || 7,
+    videoFormat: existingDraft?.format || 'portrait',
+    totalDuration: Number(existingDraft?.totalDuration) || 0,
   });
+
+  useEffect(() => {
+    if (!initialProject) {
+      setProjectId(createId());
+      setTitle('');
+      setProduct('');
+      setAudience('');
+      setLanguage('Deutsch');
+      setCustomLanguage('');
+      setGoal(GOALS[0]);
+      setStyle(STYLES[0]);
+      setPostingText('');
+      setHashtags('');
+      setRendererData({
+        detectedLanguage: null,
+        scenes: [],
+        screenshotUris: [],
+        screenshotNames: [],
+        durationPerScene: 7,
+        videoFormat: 'portrait',
+        totalDuration: 0,
+      });
+      setStage('project');
+      return;
+    }
+
+    const draft = initialProject.videoDraft || initialProject;
+
+    setProjectId(String(initialProject.id || draft.id || createId()));
+    setTitle(draft.title || initialProject.name || '');
+    setProduct(draft.product || draft.productName || '');
+    setAudience(draft.audience || draft.targetAudience || '');
+    setLanguage(draft.requestedLanguage || 'Deutsch');
+    setCustomLanguage('');
+    setGoal(draft.goal || GOALS[0]);
+    setStyle(draft.style || STYLES[0]);
+    setPostingText(draft.posting?.description || '');
+    setHashtags(draft.posting?.hashtags || '');
+
+    setRendererData({
+      detectedLanguage: draft.detectedLanguage || null,
+      scenes: Array.isArray(draft.scenes) ? draft.scenes : [],
+      screenshotUris: Array.isArray(draft.screenshotUris)
+        ? draft.screenshotUris
+        : [],
+      screenshotNames: Array.isArray(draft.screenshotNames)
+        ? draft.screenshotNames
+        : [],
+      durationPerScene: Number(draft.durationPerScene) || 7,
+      videoFormat: draft.format || 'portrait',
+      totalDuration: Number(draft.totalDuration) || 0,
+    });
+
+    setStage('project');
+  }, [initialProject?.id]);
 
   const selectedLanguage = customLanguage.trim() || language;
 
@@ -219,24 +298,9 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       return;
     }
 
-    const nextProjectId = createId();
-
-    setProjectId(nextProjectId);
-    setRendererData({
-      detectedLanguage: null,
-      scenes: [],
-      screenshotUris: [],
-      screenshotNames: [],
-      durationPerScene: 4,
-      videoFormat: 'portrait',
-      totalDuration: 0,
-    });
-    setPostingText('');
-    setHashtags('');
     setStage('renderer');
   }
-
-  async function generateTikTokPosting() {
+    async function generateTikTokPosting() {
     if (generatingPosting) return;
 
     setGeneratingPosting(true);
@@ -327,7 +391,8 @@ export default function VideoStudioScreen({ onBack, onSave }) {
       setGeneratingPosting(false);
     }
   }
-    async function saveDraft() {
+
+  async function saveDraft() {
     if (!title.trim()) {
       Alert.alert(
         'Projektname fehlt',
@@ -345,6 +410,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
       const draft = {
         id: projectId,
+        projectId,
         title: title.trim(),
         platform: 'TikTok',
         format: rendererData.videoFormat || 'portrait',
@@ -357,7 +423,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         detectedLanguage: rendererData.detectedLanguage,
         screenshotUris: rendererData.screenshotUris || [],
         screenshotNames: rendererData.screenshotNames || [],
-        durationPerScene: rendererData.durationPerScene || 4,
+        durationPerScene: rendererData.durationPerScene || 7,
         totalDuration: rendererData.totalDuration || 0,
         goal,
         style,
@@ -373,7 +439,10 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
       const updated = [
         draft,
-        ...safeDrafts.filter(item => item.id !== projectId),
+        ...safeDrafts.filter(item =>
+          item.id !== projectId &&
+          item.projectId !== projectId
+        ),
       ];
 
       await AsyncStorage.setItem(
@@ -381,7 +450,9 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         JSON.stringify(updated)
       );
 
-      if (onSave) onSave(draft);
+      if (onSave) {
+        onSave(draft);
+      }
 
       Alert.alert(
         'Gespeichert',
@@ -423,16 +494,28 @@ export default function VideoStudioScreen({ onBack, onSave }) {
   if (stage === 'renderer') {
     return (
       <SafeAreaView style={styles.safeArea}>
-        {/* Eigenständiger, flexibel begrenzter Renderer-Bereich */}
         <View style={styles.rendererContainer}>
           <VideoRendererTestScreen
             onBack={() => setStage('project')}
             onProjectDataChange={handleProjectDataChange}
             projectBrief={createProjectBrief()}
+            initialProject={{
+              id: projectId,
+              title: title.trim(),
+              product: product.trim(),
+              audience: audience.trim(),
+              requestedLanguage: selectedLanguage,
+              detectedLanguage: rendererData.detectedLanguage,
+              scenes: rendererData.scenes,
+              screenshotUris: rendererData.screenshotUris,
+              screenshotNames: rendererData.screenshotNames,
+              durationPerScene: rendererData.durationPerScene,
+              format: rendererData.videoFormat,
+              totalDuration: rendererData.totalDuration,
+            }}
           />
         </View>
 
-        {/* Fester Bereich mit eigener Scroll-Funktion */}
         <ScrollView
           style={styles.projectFooter}
           contentContainerStyle={styles.projectFooterContent}
@@ -507,8 +590,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
         </ScrollView>
       </SafeAreaView>
     );
-  }
-
+}
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
@@ -537,7 +619,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              Neues Videoprojekt
+              {initialProject ? 'Projekt bearbeiten' : 'Neues Videoprojekt'}
             </Text>
 
             <Field
@@ -613,7 +695,7 @@ export default function VideoStudioScreen({ onBack, onSave }) {
               <Text style={styles.infoText}>
                 Hochformat 9:16 · bis zu 8 Screenshots · manuelle
                 Reihenfolge · Originalbilder bleiben unverändert ·
-                passende Sprach-Endkarte.
+                passende Sprach-Endkarte · 7 Sekunden pro Screenshot.
               </Text>
             </View>
 
@@ -789,11 +871,6 @@ function createStyles(C) {
       fontSize: 13,
       fontWeight: '700',
     },
-
-    /*
-     * Renderer und TikTok-Footer teilen sich den Bildschirm.
-     * Der Renderer darf schrumpfen, der Footer dagegen nicht.
-     */
     rendererContainer: {
       flex: 1,
       minHeight: 0,
