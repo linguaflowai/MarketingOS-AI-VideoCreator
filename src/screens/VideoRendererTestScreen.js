@@ -180,7 +180,16 @@ function parseGeminiSceneResponse(
     );
   }
 
-  const parsedScenes = scenes.map((scene, index) => {
+  const orderedScenes = [...scenes].sort((a, b) => {
+    const indexA = Number(a?.index);
+    const indexB = Number(b?.index);
+    if (Number.isFinite(indexA) && Number.isFinite(indexB)) {
+      return indexA - indexB;
+    }
+    return 0;
+  });
+
+  const parsedScenes = orderedScenes.map((scene, index) => {
     const title =
       typeof scene?.title === 'string'
         ? scene.title.trim()
@@ -708,14 +717,12 @@ export default function VideoRendererTestScreen({
         return null;
       }
 
-      // Ausschließlich Dateien direkt im Banner-Hauptordner lesen.
       const bannerEntries = await readFolderEntries(targetRootUri);
 
       const normalizedLanguages = new Set(
         languageCandidates.map(normalizeFolderName)
       );
 
-      // Gängige Bilddateien (.jpg, .jpeg, .png, .webp) mit passendem Sprachnamen zulassen.
       const matchingBanner = bannerEntries.find(entry => {
         if (entry.isDirectory) {
           return false;
@@ -952,14 +959,11 @@ export default function VideoRendererTestScreen({
     } finally {
       setAnalyzingAI(false);
     }
-  }
-    function getVoiceoverLanguageTag() {
+  }  function getVoiceoverLanguageTag() {
     const languageTag = String(
       detectedScreenshotLanguage?.code || ''
     ).trim();
 
-    // Nur einen von Gemini erkannten BCP-47-Sprachcode verwenden.
-    // Keine Rückschlüsse aus der Gerätesprache oder dem Ordnernamen ziehen.
     if (!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(languageTag)) {
       return '';
     }
@@ -1952,3 +1956,5 @@ const createStyles = C => StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+  
