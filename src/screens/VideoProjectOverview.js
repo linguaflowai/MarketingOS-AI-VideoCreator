@@ -1,0 +1,484 @@
+import React from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useColors } from '../theme/ThemeContext';
+
+export default function VideoProjectOverview({
+  project,
+  videoData,
+  postingText,
+  hashtags,
+  detectedVideoLanguage,
+  saving,
+  onBack,
+  onContinue,
+  onEdit,
+  onSave,
+}) {
+  const C = useColors();
+  const styles = createStyles(C);
+
+  const scenes = Array.isArray(videoData?.scenes)
+    ? videoData.scenes
+    : [];
+
+  const screenshotCount = Array.isArray(videoData?.screenshotUris)
+    ? videoData.screenshotUris.length
+    : 0;
+
+  const projectName =
+    project?.name ||
+    project?.title ||
+    'Videoprojekt';
+
+  const durationPerScene =
+    Number(videoData?.durationPerScene) || 7;
+
+  const videoFormat =
+    videoData?.videoFormat === 'landscape'
+      ? 'Querformat 16:9'
+      : 'Hochformat 9:16';
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backButton}
+        >
+          <Text style={styles.backText}>Zurück zu den Projekten</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.heading}>Projektübersicht</Text>
+
+        <Text style={styles.subtitle}>
+          Alle Inhalte und Einstellungen dieses Videoprojekts
+          befinden sich an einem zentralen Ort.
+        </Text>
+
+        <View style={styles.card}>
+          <Text style={styles.eyebrow}>VIDEOPROJEKT</Text>
+
+          <Text style={styles.projectName}>
+            {projectName}
+          </Text>
+
+          <Text style={styles.description}>
+            {project?.goal ||
+              project?.videoDraft?.goal ||
+              'Noch keine Projektbeschreibung hinterlegt.'}
+          </Text>
+
+          <View style={styles.divider} />
+
+          <InfoRow
+            label="Produkt / App"
+            value={
+              project?.videoDraft?.product ||
+              project?.videoDraft?.productName ||
+              'Noch nicht angegeben'
+            }
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Zielgruppe"
+            value={
+              project?.videoDraft?.audience ||
+              project?.videoDraft?.targetAudience ||
+              'Noch nicht angegeben'
+            }
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Videosprache"
+            value={detectedVideoLanguage || 'Noch nicht erkannt'}
+            styles={styles}
+          />
+
+          <InfoRow
+            label="Videostil"
+            value={
+              project?.videoDraft?.style ||
+              'Noch nicht festgelegt'
+            }
+            styles={styles}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Video und Szenen</Text>
+
+          <View style={styles.stats}>
+            <Stat
+              value={String(screenshotCount)}
+              label="Screenshots"
+              styles={styles}
+            />
+            <Stat
+              value={String(scenes.length)}
+              label="Szenen"
+              styles={styles}
+            />
+            <Stat
+              value={`${durationPerScene}s`}
+              label="Je Szene"
+              styles={styles}
+            />
+          </View>
+
+          <InfoRow
+            label="Videoformat"
+            value={videoFormat}
+            styles={styles}
+          />
+
+          {scenes.length > 0 ? (
+            <View style={styles.sceneList}>
+              <Text style={styles.label}>Vorhandene Szenen</Text>
+
+              {scenes.map((scene, index) => (
+                <View
+                  key={scene.id || `scene-${index}`}
+                  style={styles.sceneItem}
+                >
+                  <Text style={styles.sceneNumber}>
+                    {String(index + 1).padStart(2, '0')}
+                  </Text>
+
+                  <View style={styles.sceneContent}>
+                    <Text style={styles.sceneTitle}>
+                      {scene.title || `Szene ${index + 1}`}
+                    </Text>
+
+                    {!!scene.subtitle && (
+                      <Text style={styles.sceneSubtitle}>
+                        {scene.subtitle}
+                      </Text>
+                    )}
+
+                    {!!scene.voiceText && (
+                      <Text
+                        style={styles.sceneVoice}
+                        numberOfLines={2}
+                      >
+                        {scene.voiceText}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>
+              Noch keine Szenen erstellt. Öffne den Renderer,
+              um deine Screenshots zu analysieren.
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>TikTok-Beitrag</Text>
+
+          {!!postingText ? (
+            <View style={styles.postingBlock}>
+              <Text style={styles.label}>Beschreibung</Text>
+              <Text style={styles.postingText}>
+                {postingText}
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>
+              Noch keine TikTok-Beschreibung vorhanden.
+            </Text>
+          )}
+
+          {!!hashtags ? (
+            <View style={styles.postingBlock}>
+              <Text style={styles.label}>Hashtags</Text>
+              <Text style={styles.hashtags}>
+                {hashtags}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={onContinue}
+        >
+          <Text style={styles.primaryButtonText}>
+            Video-Renderer öffnen
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={onEdit}
+        >
+          <Text style={styles.secondaryButtonText}>
+            Projektangaben bearbeiten
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.saveButton}
+          onPress={onSave}
+          disabled={saving}
+        >
+          <Text style={styles.saveButtonText}>
+            {saving ? 'Wird gespeichert ...' : 'Projekt speichern'}
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function InfoRow({ label, value, styles }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
+}
+
+function Stat({ value, label, styles }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function createStyles(C) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: C.background,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 32,
+    },
+    backButton: {
+      alignSelf: 'flex-start',
+      paddingVertical: 9,
+      paddingHorizontal: 12,
+      borderRadius: 9,
+      backgroundColor: C.card,
+      marginBottom: 16,
+    },
+    backText: {
+      color: C.accentText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    heading: {
+      color: C.text,
+      fontSize: 25,
+      fontWeight: '800',
+    },
+    subtitle: {
+      color: C.textMuted,
+      fontSize: 13,
+      lineHeight: 20,
+      marginTop: 6,
+      marginBottom: 18,
+    },
+    card: {
+      backgroundColor: C.card,
+      borderColor: C.cardBorder,
+      borderWidth: 1,
+      borderRadius: 15,
+      padding: 15,
+      marginBottom: 13,
+    },
+    eyebrow: {
+      color: C.accent,
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 1.5,
+    },
+    projectName: {
+      color: C.text,
+      fontSize: 21,
+      fontWeight: '800',
+      marginTop: 7,
+    },
+    description: {
+      color: C.textMuted,
+      fontSize: 13,
+      lineHeight: 20,
+      marginTop: 7,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: C.cardBorder,
+      marginVertical: 14,
+    },
+    infoRow: {
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: C.cardBorder,
+    },
+    infoLabel: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    infoValue: {
+      color: C.text,
+      fontSize: 13,
+      marginTop: 4,
+      lineHeight: 19,
+    },
+    sectionTitle: {
+      color: C.text,
+      fontSize: 17,
+      fontWeight: '800',
+      marginBottom: 13,
+    },
+    stats: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 12,
+    },
+    stat: {
+      flex: 1,
+      backgroundColor: C.background,
+      borderWidth: 1,
+      borderColor: C.cardBorder,
+      borderRadius: 10,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    statValue: {
+      color: C.accent,
+      fontSize: 21,
+      fontWeight: '900',
+    },
+    statLabel: {
+      color: C.textMuted,
+      fontSize: 10,
+      marginTop: 4,
+    },
+    sceneList: {
+      marginTop: 15,
+    },
+    label: {
+      color: C.textMuted,
+      fontSize: 11,
+      fontWeight: '700',
+      marginBottom: 7,
+    },
+    sceneItem: {
+      flexDirection: 'row',
+      paddingVertical: 11,
+      borderBottomWidth: 1,
+      borderBottomColor: C.cardBorder,
+    },
+    sceneNumber: {
+      color: C.accent,
+      fontSize: 13,
+      fontWeight: '900',
+      width: 32,
+      paddingTop: 2,
+    },
+    sceneContent: {
+      flex: 1,
+    },
+    sceneTitle: {
+      color: C.text,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    sceneSubtitle: {
+      color: C.textMuted,
+      fontSize: 12,
+      marginTop: 3,
+    },
+    sceneVoice: {
+      color: C.textMuted,
+      fontSize: 11,
+      lineHeight: 17,
+      marginTop: 5,
+    },
+    emptyText: {
+      color: C.textMuted,
+      fontSize: 12,
+      lineHeight: 19,
+    },
+    postingBlock: {
+      marginBottom: 12,
+    },
+    postingText: {
+      color: C.text,
+      fontSize: 13,
+      lineHeight: 20,
+    },
+    hashtags: {
+      color: C.accentText,
+      fontSize: 12,
+      lineHeight: 19,
+    },
+    primaryButton: {
+      minHeight: 49,
+      borderRadius: 11,
+      backgroundColor: C.accent,
+      padding: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 2,
+    },
+    primaryButtonText: {
+      color: C.isDark ? C.background : C.text,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    secondaryButton: {
+      minHeight: 47,
+      borderWidth: 1,
+      borderColor: C.accent,
+      backgroundColor: C.accentSoft,
+      borderRadius: 11,
+      padding: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 10,
+    },
+    secondaryButtonText: {
+      color: C.accentText,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    saveButton: {
+      minHeight: 47,
+      backgroundColor: C.card,
+      borderColor: C.cardBorder,
+      borderWidth: 1,
+      borderRadius: 11,
+      padding: 13,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 10,
+    },
+    saveButtonText: {
+      color: C.text,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+  });
+}
