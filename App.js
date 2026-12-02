@@ -659,24 +659,24 @@ function MarketingApp() {
               Arbeitsbereiche
             </Text>
 
-            <Pressable onPress={() => setTab('projects')}>
+            <Pressable onPress={() => setTab('brands')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
-                  01  Projekt- und Markenverwaltung
+                  01  Markenverwaltung
                 </Text>
                 <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Projekte öffnen, bearbeiten oder löschen.
+                  Deine gespeicherten Markenprofile verwalten.
                 </Text>
               </Card>
             </Pressable>
 
-            <Pressable onPress={() => setTab('brands')}>
+                    <Pressable onPress={() => setTab('projects')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
-                  02  Markenverwaltung
+                  02  Projekt- und Markenverwaltung
                 </Text>
                 <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Deine gespeicherten Markenprofile verwalten.
+                  Projekte öffnen, bearbeiten oder löschen.
                 </Text>
               </Card>
             </Pressable>
