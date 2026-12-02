@@ -2,12 +2,12 @@ package com.linguaflowai.marketingosai.videorenderer
 
 import android.net.Uri
 import android.util.Log
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 
 /**
@@ -15,12 +15,23 @@ import java.io.RandomAccessFile
  *
  * Jede Sprachdatei beginnt an der Startposition ihrer Szene.
  * Längere Sprachdateien werden auf die Szenendauer begrenzt.
- * Nicht besprochene Bereiche werden mit Stille aufgefüllt.
+ * Nicht besprochene Bereiche werden mit echten WAV-Stilledateien aufgefüllt.
+ *
+ * Die Audiosequenz wird über EditedMediaItemSequence.withAudioFrom()
+ * aufgebaut. Dadurch wird der problematische Builder-Konstruktor
+ * für Audio-only-Sequenzen nicht mehr benötigt.
  */
 @UnstableApi
 internal object VoiceoverTimeline {
 
     private const val TAG = "VoiceoverTimeline"
+
+    private const val SILENCE_SAMPLE_RATE = 16000
+    private const val SILENCE_CHANNELS = 1
+    private const val SILENCE_BITS_PER_SAMPLE = 16
+
+    private const val BYTES_PER_SAMPLE =
+        SILENCE_CHANNELS * SILENCE_BITS_PER_SAMPLE / 8
 
     data class SceneAudio(
         val sceneIndex: Int,
@@ -63,31 +74,21 @@ internal object VoiceoverTimeline {
             "Mindestens eine Sprachdatei ist ungültig, fehlt oder ist zu klein."
         }
 
+        val outputDirectory = sceneAudios.first().file.parentFile
+            ?: throw IllegalStateException(
+                "Der temporäre Audioordner konnte nicht ermittelt werden."
+            )
+
+        require(outputDirectory.exists() && outputDirectory.isDirectory) {
+            "Der temporäre Audioordner existiert nicht."
+        }
+
         val audioByScene = sceneAudios.associateBy {
             it.sceneIndex
         }
 
-        /*
-         * Wichtig:
-         * Der Audiotrack wird ausschließlich über den Konstruktor
-         * festgelegt. Der veraltete Aufruf
-         * experimentalSetForceAudioTrack(true) entfällt.
-         */
-        val builder = try {
-            EditedMediaItemSequence.Builder(
-                setOf(C.TRACK_TYPE_AUDIO)
-            )
-        } catch (error: Exception) {
-            throw stageError(
-                "AUDIO-BUILDER-KONSTRUKTOR",
-                error
-            )
-        }
-
-        val sceneDurationUs = secondsPerScene * 1_000_000L
         val sceneDurationMs = secondsPerScene * 1000L
-
-        var addedMediaItems = 0
+        val sequenceItems = mutableListOf<EditedMediaItem>()
 
         for (sceneIndex in 0 until sceneCount) {
 
@@ -96,14 +97,15 @@ internal object VoiceoverTimeline {
 
             if (sceneAudio == null) {
 
-                try {
-                    builder.addGap(sceneDurationUs)
-                } catch (error: Exception) {
-                    throw stageError(
-                        "STILLE FÜR SZENE $sceneNumber HINZUFÜGEN",
-                        error
-                    )
-                }
+                val silenceFile = createSilenceFile(
+                    outputDirectory = outputDirectory,
+                    sceneIndex = sceneIndex,
+                    durationMs = sceneDurationMs
+                )
+
+                sequenceItems.add(
+                    createAudioItem(silenceFile)
+                )
 
                 continue
             }
@@ -130,9 +132,9 @@ internal object VoiceoverTimeline {
                 sceneDurationMs
             )
 
-            val mediaItem = try {
+            val voiceItem = try {
 
-                MediaItem.Builder()
+                val mediaItem = MediaItem.Builder()
                     .setUri(Uri.fromFile(sceneAudio.file))
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
@@ -142,74 +144,183 @@ internal object VoiceoverTimeline {
                     )
                     .build()
 
-            } catch (error: Exception) {
-                throw stageError(
-                    "MEDIA ITEM ERSTELLEN – SZENE $sceneNumber",
-                    error
-                )
-            }
-
-            val editedMediaItem = try {
-
                 EditedMediaItem.Builder(mediaItem)
                     .build()
 
             } catch (error: Exception) {
                 throw stageError(
-                    "EDITED MEDIA ITEM ERSTELLEN – SZENE $sceneNumber",
+                    "SPRACH-MEDIA-ITEM ERSTELLEN – SZENE $sceneNumber",
                     error
                 )
             }
 
-            try {
-
-                builder.addItem(editedMediaItem)
-                addedMediaItems++
-
-            } catch (error: Exception) {
-                throw stageError(
-                    "AUDIO-ELEMENT HINZUFÜGEN – SZENE $sceneNumber",
-                    error
-                )
-            }
+            sequenceItems.add(voiceItem)
 
             val remainingDurationMs =
                 sceneDurationMs - usableDurationMs
 
             if (remainingDurationMs > 0L) {
 
-                try {
+                val silenceFile = createSilenceFile(
+                    outputDirectory = outputDirectory,
+                    sceneIndex = sceneIndex,
+                    durationMs = remainingDurationMs
+                )
 
-                    builder.addGap(
-                        remainingDurationMs * 1000L
-                    )
-
-                } catch (error: Exception) {
-                    throw stageError(
-                        "RESTSTILLE HINZUFÜGEN – SZENE $sceneNumber",
-                        error
-                    )
-                }
+                sequenceItems.add(
+                    createAudioItem(silenceFile)
+                )
             }
         }
 
-        if (addedMediaItems == 0) {
+        if (sequenceItems.isEmpty()) {
             throw IllegalStateException(
-                "AUDIO-SEQUENZ ENTHÄLT KEIN MEDIENELEMENT. " +
-                    "Szenen: $sceneCount, Sprachdateien: ${sceneAudios.size}"
+                "Die Audiosequenz enthält keine Medienelemente."
             )
         }
 
         return try {
 
-            builder.build()
+            EditedMediaItemSequence.withAudioFrom(
+                sequenceItems
+            )
 
         } catch (error: Exception) {
             throw stageError(
-                "MEDIA3 AUDIO-SEQUENZ BUILD – " +
-                    "Medienelemente: $addedMediaItems, " +
-                    "Sprachdateien: ${sceneAudios.size}, " +
+                "AUDIO-SEQUENZ MIT withAudioFrom ERSTELLEN – " +
+                    "Medienelemente: ${sequenceItems.size}, " +
                     "Szenen: $sceneCount",
+                error
+            )
+        }
+    }
+
+    /**
+     * Erstellt ein Audio-Medienelement aus einer WAV-Datei.
+     */
+    private fun createAudioItem(
+        file: File
+    ): EditedMediaItem {
+
+        require(file.exists() && file.isFile && file.length() > 44L) {
+            "Die Audio- oder Stilledatei ist ungültig: ${file.name}"
+        }
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.fromFile(file))
+            .build()
+
+        return EditedMediaItem.Builder(mediaItem)
+            .build()
+    }
+
+    /**
+     * Erzeugt eine echte PCM-WAV-Datei mit digitaler Stille.
+     *
+     * Die Datei liegt im selben temporären Ordner wie die TTS-Dateien.
+     * VideoRendererModule löscht diesen Ordner nach dem Export.
+     */
+    private fun createSilenceFile(
+        outputDirectory: File,
+        sceneIndex: Int,
+        durationMs: Long
+    ): File {
+
+        require(durationMs > 0L) {
+            "Die Dauer der Stilledatei muss größer als null sein."
+        }
+
+        val outputFile = File(
+            outputDirectory,
+            "silence_scene_${sceneIndex.toString().padStart(2, '0')}.wav"
+        )
+
+        val sampleCount =
+            SILENCE_SAMPLE_RATE.toLong() * durationMs / 1000L
+
+        val dataSize =
+            sampleCount * BYTES_PER_SAMPLE
+
+        require(dataSize in 1L..0xFFFFFFFFL - 36L) {
+            "Die Stilledatei hat eine ungültige Größe."
+        }
+
+        val byteRate =
+            SILENCE_SAMPLE_RATE * BYTES_PER_SAMPLE
+
+        val blockAlign =
+            SILENCE_CHANNELS * SILENCE_BITS_PER_SAMPLE / 8
+
+        try {
+
+            FileOutputStream(outputFile).use { output ->
+
+                writeAscii(output, "RIFF")
+                writeUInt32LE(output, 36L + dataSize)
+
+                writeAscii(output, "WAVE")
+
+                writeAscii(output, "fmt ")
+                writeUInt32LE(output, 16L)
+
+                writeUInt16LE(output, 1)
+                writeUInt16LE(output, SILENCE_CHANNELS)
+
+                writeUInt32LE(
+                    output,
+                    SILENCE_SAMPLE_RATE.toLong()
+                )
+
+                writeUInt32LE(
+                    output,
+                    byteRate.toLong()
+                )
+
+                writeUInt16LE(output, blockAlign)
+                writeUInt16LE(output, SILENCE_BITS_PER_SAMPLE)
+
+                writeAscii(output, "data")
+                writeUInt32LE(output, dataSize)
+
+                val silenceBuffer = ByteArray(8192)
+                var remainingBytes = dataSize
+
+                while (remainingBytes > 0L) {
+
+                    val bytesToWrite = minOf(
+                        remainingBytes,
+                        silenceBuffer.size.toLong()
+                    ).toInt()
+
+                    output.write(
+                        silenceBuffer,
+                        0,
+                        bytesToWrite
+                    )
+
+                    remainingBytes -= bytesToWrite
+                }
+
+                output.flush()
+            }
+
+            if (
+                !outputFile.exists() ||
+                outputFile.length() != 44L + dataSize
+            ) {
+                throw IllegalStateException(
+                    "Die erzeugte Stille-WAV-Datei ist unvollständig."
+                )
+            }
+
+            return outputFile
+
+        } catch (error: Exception) {
+
+            outputFile.delete()
+
+            throw stageError(
+                "STILLE-WAV FÜR SZENE ${sceneIndex + 1} ERSTELLEN",
                 error
             )
         }
@@ -313,24 +424,31 @@ internal object VoiceoverTimeline {
         }
     }
 
-    private fun stageError(
-        stage: String,
-        error: Exception
-    ): IllegalStateException {
-
-        val originalMessage = error.message
-            ?: error.javaClass.name
-
-        Log.e(
-            TAG,
-            "$stage: $originalMessage",
-            error
+    private fun writeAscii(
+        output: FileOutputStream,
+        value: String
+    ) {
+        output.write(
+            value.toByteArray(Charsets.US_ASCII)
         )
+    }
 
-        return IllegalStateException(
-            "$stage: $originalMessage",
-            error
-        )
+    private fun writeUInt16LE(
+        output: FileOutputStream,
+        value: Int
+    ) {
+        output.write(value and 0xFF)
+        output.write((value shr 8) and 0xFF)
+    }
+
+    private fun writeUInt32LE(
+        output: FileOutputStream,
+        value: Long
+    ) {
+        output.write((value and 0xFF).toInt())
+        output.write(((value shr 8) and 0xFF).toInt())
+        output.write(((value shr 16) and 0xFF).toInt())
+        output.write(((value shr 24) and 0xFF).toInt())
     }
 
     private fun readFourCC(
@@ -359,5 +477,25 @@ internal object VoiceoverTimeline {
             (b1 shl 8) or
             (b2 shl 16) or
             (b3 shl 24)
+    }
+
+    private fun stageError(
+        stage: String,
+        error: Exception
+    ): IllegalStateException {
+
+        val originalMessage = error.message
+            ?: error.javaClass.name
+
+        Log.e(
+            TAG,
+            "$stage: $originalMessage",
+            error
+        )
+
+        return IllegalStateException(
+            "$stage: $originalMessage",
+            error
+        )
     }
 }
