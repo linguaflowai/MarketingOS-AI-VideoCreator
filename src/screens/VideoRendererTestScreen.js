@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 import {
   ActivityIndicator,
@@ -43,6 +43,7 @@ const IMAGE_EXTENSIONS = [
 ];
 
 const BANNER_DURATION_SECONDS = 4;
+const DEFAULT_SCENE_DURATION = 7;
 
 const VIDEO_FORMATS = [
   {
@@ -89,8 +90,8 @@ function createEmptySceneText(index) {
     subtitle: '',
     description: '',
     voiceText: '',
-    duration: 4,
-    startTime: index * 4,
+    duration: DEFAULT_SCENE_DURATION,
+    startTime: index * DEFAULT_SCENE_DURATION,
     audioAsset: null,
     label: `Szene ${index + 1}`,
   };
@@ -193,8 +194,8 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
       subtitle: subtitle.slice(0, 180),
       description: description.slice(0, 1200),
       voiceText: voiceText.slice(0, 700),
-      duration: 4,
-      startTime: index * 4,
+      duration: DEFAULT_SCENE_DURATION,
+      startTime: index * DEFAULT_SCENE_DURATION,
       audioAsset: null,
       label: `Szene ${index + 1}`,
     };
@@ -212,14 +213,29 @@ export default function VideoRendererTestScreen({
   onBack,
   onProjectDataChange,
   projectBrief = null,
+  initialProject = null,
 }) {
   const C = useColors();
   const styles = createStyles(C);
+
+  const initialScreenshots = Array.isArray(initialProject?.screenshotUris)
+    ? initialProject.screenshotUris.map((uri, index) => ({
+        uri,
+        name: initialProject?.screenshotNames?.[index] || getName(uri),
+        isDirectory: false,
+      }))
+    : [];
+
   const [folderStack, setFolderStack] = useState([]);
   const [entries, setEntries] = useState([]);
-  const [selectedImages, setSelectedImages] = useState([]);
-  const [sceneTexts, setSceneTexts] = useState([]);
-  const [detectedScreenshotLanguage, setDetectedScreenshotLanguage] = useState(null);
+  const [selectedImages, setSelectedImages] = useState(initialScreenshots);
+  const [sceneTexts, setSceneTexts] = useState(
+    Array.isArray(initialProject?.scenes)
+      ? initialProject.scenes
+      : initialScreenshots.map((_, index) => createEmptySceneText(index))
+  );
+  const [detectedScreenshotLanguage, setDetectedScreenshotLanguage] =
+    useState(initialProject?.detectedLanguage || null);
 
   const [bannerRootUri, setBannerRootUri] = useState('');
   const [bannerRootName, setBannerRootName] = useState('');
@@ -227,8 +243,12 @@ export default function VideoRendererTestScreen({
   const [bannerName, setBannerName] = useState('');
   const [bannerLoading, setBannerLoading] = useState(false);
 
-  const [duration, setDuration] = useState('4');
-  const [format, setFormat] = useState('portrait');
+  const [duration, setDuration] = useState(
+    String(initialProject?.durationPerScene || DEFAULT_SCENE_DURATION)
+  );
+  const [format, setFormat] = useState(
+    initialProject?.videoFormat || 'portrait'
+  );
 
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -243,7 +263,38 @@ export default function VideoRendererTestScreen({
 
   const totalDuration =
     baseDuration +
-    (bannerUri ? BANNER_DURATION_SECONDS : 0);
+    (bannerUri || initialProject?.bannerUri
+      ? BANNER_DURATION_SECONDS
+      : 0);
+
+  useEffect(() => {
+    if (!initialProject) return;
+
+    const screenshots = Array.isArray(initialProject.screenshotUris)
+      ? initialProject.screenshotUris.map((uri, index) => ({
+          uri,
+          name: initialProject?.screenshotNames?.[index] || getName(uri),
+          isDirectory: false,
+        }))
+      : [];
+
+    setSelectedImages(screenshots);
+    setSceneTexts(
+      Array.isArray(initialProject.scenes)
+        ? initialProject.scenes
+        : screenshots.map((_, index) => createEmptySceneText(index))
+    );
+
+    setDetectedScreenshotLanguage(
+      initialProject.detectedLanguage || null
+    );
+
+    setDuration(
+      String(initialProject.durationPerScene || DEFAULT_SCENE_DURATION)
+    );
+
+    setFormat(initialProject.videoFormat || 'portrait');
+  }, [initialProject?.id]);
 
   function getScreenshotLanguage() {
     const languageFolder = getScreenshotLanguageFolder();
@@ -432,8 +483,7 @@ export default function VideoRendererTestScreen({
       setLoading(false);
     }
   }
-
-  function toggleImage(entry) {
+    function toggleImage(entry) {
     setOutputPath('');
     setSavedPath('');
     setBannerUri('');
@@ -444,17 +494,22 @@ export default function VideoRendererTestScreen({
     );
 
     if (existingIndex !== -1) {
-      setSelectedImages(previous =>
-        previous.filter(item => item.uri !== entry.uri)
+      const nextImages = selectedImages.filter(
+        item => item.uri !== entry.uri
       );
 
       const nextScenes = sceneTexts.filter(
         (_, index) => index !== existingIndex
-      );
+      ).map((scene, index) => ({
+        ...scene,
+        duration: DEFAULT_SCENE_DURATION,
+        startTime: index * DEFAULT_SCENE_DURATION,
+      }));
 
+      setSelectedImages(nextImages);
       setSceneTexts(nextScenes);
       setDetectedScreenshotLanguage(null);
-      notifyProjectDataChange(nextScenes, null);
+      notifyProjectDataChange(nextScenes, null, nextImages);
       return;
     }
 
@@ -463,7 +518,6 @@ export default function VideoRendererTestScreen({
         'Maximal 8 Bilder',
         'Für ein Video kannst du bis zu acht Screenshots auswählen.'
       );
-
       return;
     }
 
@@ -477,38 +531,30 @@ export default function VideoRendererTestScreen({
     setSceneTexts(nextScenes);
     setDetectedScreenshotLanguage(null);
 
-    if (typeof onProjectDataChange === 'function') {
-      onProjectDataChange({
-        projectBrief,
-        detectedLanguage: null,
-        scenes: nextScenes,
-        screenshotUris: nextImages.map(item => item.uri),
-        screenshotNames: nextImages.map(item => item.name),
-        durationPerScene: Number(duration) || 4,
-        videoFormat: format,
-        totalDuration:
-          nextImages.length * (Number(duration) || 0),
-      });
-    }
+    notifyProjectDataChange(nextScenes, null, nextImages);
   }
-    function notifyProjectDataChange(
+
+  function notifyProjectDataChange(
     nextScenes = sceneTexts,
     nextLanguage = detectedScreenshotLanguage,
+    nextImages = selectedImages,
   ) {
     if (typeof onProjectDataChange !== 'function') {
       return;
     }
 
+    const seconds = Number(duration) || DEFAULT_SCENE_DURATION;
+
     onProjectDataChange({
       projectBrief,
       detectedLanguage: nextLanguage,
       scenes: nextScenes,
-      screenshotUris: selectedImages.map(item => item.uri),
-      screenshotNames: selectedImages.map(item => item.name),
-      durationPerScene: Number(duration) || 4,
+      screenshotUris: nextImages.map(item => item.uri),
+      screenshotNames: nextImages.map(item => item.name),
+      durationPerScene: seconds,
       videoFormat: format,
       totalDuration:
-        selectedImages.length * (Number(duration) || 0) +
+        nextImages.length * seconds +
         (bannerUri ? BANNER_DURATION_SECONDS : 0),
     });
   }
@@ -533,16 +579,18 @@ export default function VideoRendererTestScreen({
     setSavedPath('');
 
     if (typeof onProjectDataChange === 'function') {
+      const seconds = Number(duration) || DEFAULT_SCENE_DURATION;
+
       onProjectDataChange({
         projectBrief,
         detectedLanguage: detectedScreenshotLanguage,
         scenes: sceneTexts,
         screenshotUris: selectedImages.map(item => item.uri),
         screenshotNames: selectedImages.map(item => item.name),
-        durationPerScene: Number(duration) || 4,
+        durationPerScene: seconds,
         videoFormat: formatId,
         totalDuration:
-          selectedImages.length * (Number(duration) || 0) +
+          selectedImages.length * seconds +
           (bannerUri ? BANNER_DURATION_SECONDS : 0),
       });
     }
@@ -585,7 +633,8 @@ export default function VideoRendererTestScreen({
 
     return true;
   }
-    async function findMatchingBanner() {
+
+  async function findMatchingBanner() {
     if (!bannerRootUri) {
       return null;
     }
@@ -751,6 +800,8 @@ export default function VideoRendererTestScreen({
 
           return {
             ...scene,
+            duration: DEFAULT_SCENE_DURATION,
+            startTime: index * DEFAULT_SCENE_DURATION,
             description:
               String(enrichedScene.description || scene.description || '')
                 .trim()
@@ -775,7 +826,7 @@ export default function VideoRendererTestScreen({
       setDetectedScreenshotLanguage(detectedLanguage);
       notifyProjectDataChange(
         finalScenes,
-        detectedLanguage,
+        detectedLanguage
       );
 
       setBannerUri('');
@@ -1068,7 +1119,8 @@ export default function VideoRendererTestScreen({
       setSaving(false);
     }
   }
-    return (
+
+  return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
         style={styles.container}
@@ -1185,7 +1237,7 @@ export default function VideoRendererTestScreen({
                 setDetectedScreenshotLanguage(null);
                 setOutputPath('');
                 setSavedPath('');
-                notifyProjectDataChange([], null);
+                notifyProjectDataChange([], null, []);
               }}
             >
               <Text style={styles.secondaryButtonText}>
@@ -1280,8 +1332,9 @@ export default function VideoRendererTestScreen({
           </Text>
 
           <Text style={styles.helperText}>
-            Sekunden pro Screenshot. Acht Screenshots mit vier Sekunden
-            ergeben bereits 32 Sekunden Videolänge.
+            Jede Screenshot-Szene dauert standardmäßig sieben Sekunden.
+            Acht Screenshots ergeben 56 Sekunden. Mit der vier Sekunden
+            langen Banner-Endkarte beträgt die Gesamtlänge genau 60 Sekunden.
           </Text>
 
           <TextInput
@@ -1290,13 +1343,13 @@ export default function VideoRendererTestScreen({
             onChangeText={value => {
               const parsed = Number.parseInt(value, 10);
               if (Number.isFinite(parsed)) {
-                setDuration(parsed);
+                setDuration(String(parsed));
               } else if (value === '') {
-                setDuration(0);
+                setDuration('');
               }
             }}
             keyboardType="number-pad"
-            placeholder="4"
+            placeholder="7"
             placeholderTextColor={C.textMuted}
           />
 
@@ -1345,6 +1398,9 @@ export default function VideoRendererTestScreen({
               {detectedScreenshotLanguage.code
                 ? ` (${detectedScreenshotLanguage.code})`
                 : ''}
+            </Text>
+          ) : null}              ? ` (${detectedScreenshotLanguage.code})`
+              : ''}
             </Text>
           ) : null}
 
@@ -1516,6 +1572,7 @@ export default function VideoRendererTestScreen({
     </SafeAreaView>
   );
 }
+
 const createStyles = C => StyleSheet.create({
   safeArea: {
     flex: 1,
