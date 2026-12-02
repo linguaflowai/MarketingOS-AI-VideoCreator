@@ -335,9 +335,10 @@ function MarketingApp() {
               const drafts = stored ? JSON.parse(stored) : [];
 
               const remaining = Array.isArray(drafts)
-                ? drafts.filter(draft =>
-                    draft.projectId !== project.id &&
-                    draft.id !== project.id
+                ? drafts.filter(
+                    draft =>
+                      draft.projectId !== project.id &&
+                      draft.id !== project.id
                   )
                 : [];
 
@@ -367,9 +368,9 @@ function MarketingApp() {
 
     const projectId = String(
       draft.projectId ||
-      selectedProject?.id ||
-      draft.id ||
-      Date.now()
+        selectedProject?.id ||
+        draft.id ||
+        Date.now()
     );
 
     setData(current => {
@@ -384,7 +385,8 @@ function MarketingApp() {
           : {}),
         id: projectId,
         name:
-          existing?.name ||          selectedProject?.name ||
+          existing?.name ||
+          selectedProject?.name ||
           draft.title ||
           'Video-Projekt',
         goal:
@@ -392,12 +394,17 @@ function MarketingApp() {
           selectedProject?.goal ||
           draft.goal ||
           '',
+        brandId:
+          existing?.brandId ||
+          selectedProject?.brandId ||
+          draft.brandId ||
+          null,
         videoDraftId: projectId,
         videoDraft: {
           ...draft,
           projectId,
         },
-                updatedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
 
       return {
@@ -424,8 +431,7 @@ function MarketingApp() {
         : current
     );
   };
-
-  if (!ready) {
+    if (!ready) {
     return (
       <SafeAreaView
         edges={['top', 'bottom']}
@@ -561,7 +567,8 @@ function MarketingApp() {
           paddingTop: 8,
           paddingBottom: 24,
         }}
-      >        {tab === 'home' && (
+      >
+        {tab === 'home' && (
           <>
             <Card>
               <Text
@@ -631,7 +638,7 @@ function MarketingApp() {
               <View style={{ flex: 1 }}>
                 <Card>
                   <Text style={{ color: C.textMuted }}>
-                    PROJECTE
+                    PROJEKTE
                   </Text>
 
                   <Text
@@ -669,7 +676,7 @@ function MarketingApp() {
               </Card>
             </Pressable>
 
-                    <Pressable onPress={() => setTab('projects')}>
+            <Pressable onPress={() => setTab('projects')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
                   02  Projekt- und Markenverwaltung
@@ -694,8 +701,7 @@ function MarketingApp() {
                   }}
                 />
               </View>
-
-</Card>
+            </Card>
 
             <Pressable onPress={() => setTab('renderer-test')}>
               <Card>
@@ -707,8 +713,7 @@ function MarketingApp() {
                 </Text>
               </Card>
             </Pressable>
-
-<Card>
+            <Card>
               <ThemeSelector />
             </Card>
           </>
@@ -770,7 +775,10 @@ function MarketingApp() {
                       fontWeight: '700',
                     }}
                   >
-                    Marke: {data.brands.find(item => item.id === project.brandId)?.name || 'Noch keiner Marke zugeordnet'}
+                    Marke:{' '}
+                    {data.brands.find(
+                      item => item.id === project.brandId
+                    )?.name || 'Noch keiner Marke zugeordnet'}
                   </Text>
 
                   <View style={{ marginTop: 14, gap: 9 }}>
@@ -848,58 +856,120 @@ function MarketingApp() {
               );
 
               return (
-              <Card key={item.id}>
-                <Text
-                  style={{
-                    color: C.text,
-                    fontSize: 17,
-                    fontWeight: '800',
-                  }}
-                >
-                  {item.name}
-                </Text>
-
-                <Text
-                  style={{
-                    color: C.textMuted,
-                    marginTop: 5,
-                  }}
-                >
-                  {item.description}
-                </Text>
-
-                <Text
-                  style={{
-                    color: C.accent,
-                    fontWeight: '800',
-                    marginTop: 14,
-                    marginBottom: 8,
-                  }}
-                >
-                  Zugehörige Projekte ({brandProjects.length})
-                </Text>
-
-                {brandProjects.length === 0 ? (
-                  <Text style={{ color: C.textMuted }}>
-                    Dieser Marke sind noch keine Projekte zugeordnet.
+                <Card key={item.id}>
+                  <Text
+                    style={{
+                      color: C.text,
+                      fontSize: 17,
+                      fontWeight: '800',
+                    }}
+                  >
+                    {item.name}
                   </Text>
-                ) : (
-                  brandProjects.map(project => (
+
+                  <Text
+                    style={{
+                      color: C.textMuted,
+                      marginTop: 5,
+                    }}
+                  >
+                    {item.description}
+                  </Text>
+
+                  <Text
+                    style={{
+                      color: C.accent,
+                      fontWeight: '800',
+                      marginTop: 14,
+                      marginBottom: 8,
+                    }}
+                  >
+                    Zugehörige Projekte ({brandProjects.length})
+                  </Text>
+
+                  {brandProjects.length === 0 ? (
+                    <Text style={{ color: C.textMuted }}>
+                      Dieser Marke sind noch keine Projekte zugeordnet.
+                    </Text>
+                  ) : (
+                    brandProjects.map(project => (
+                      <View
+                        key={project.id}
+                        style={{
+                          paddingVertical: 10,
+                          borderTopWidth: 1,
+                          borderTopColor: C.cardBorder,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: C.text,
+                            fontWeight: '800',
+                          }}
+                        >
+                          {project.name}
+                        </Text>
+                        <Text
+                          style={{
+                            color: C.textMuted,
+                            marginTop: 3,
+                          }}
+                        >
+                          {project.goal || 'Keine Beschreibung'}
+                        </Text>
+                        <View style={{ marginTop: 9, gap: 8 }}>
+                          <Btn
+                            title="Projekt öffnen"
+                            onPress={() => openProject(project)}
+                          />
+                          <Btn
+                            title="Projekt bearbeiten"
+                            secondary
+                            onPress={() => editProject(project)}
+                          />
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </Card>
+              );
+            })}
+
+            {data.projects.some(
+              project =>
+                !project.brandId ||
+                !data.brands.some(
+                  item => item.id === project.brandId
+                )
+            ) && (
+              <Card>
+                <Text
+                  style={{ color: C.text, fontWeight: '800' }}
+                >
+                  Noch keiner Marke zugeordnet
+                </Text>
+                {data.projects
+                  .filter(
+                    project =>
+                      !project.brandId ||
+                      !data.brands.some(
+                        item => item.id === project.brandId
+                      )
+                  )
+                  .map(project => (
                     <View
                       key={project.id}
-                      style={{
-                        paddingVertical: 10,
-                        borderTopWidth: 1,
-                        borderTopColor: C.cardBorder,
-                      }}
+                      style={{ marginTop: 10 }}
                     >
-                      <Text style={{ color: C.text, fontWeight: '800' }}>
+                      <Text
+                        style={{
+                          color: C.text,
+                          fontWeight: '700',
+                        }}
+                      >
                         {project.name}
                       </Text>
-                      <Text style={{ color: C.textMuted, marginTop: 3 }}>
-                        {project.goal || 'Keine Beschreibung'}
-                      </Text>
-                      <View style={{ marginTop: 9, gap: 8 }}>
+                      <View style={{ marginTop: 8, gap: 8 }}>
                         <Btn
                           title="Projekt öffnen"
                           onPress={() => openProject(project)}
@@ -911,35 +981,11 @@ function MarketingApp() {
                         />
                       </View>
                     </View>
-                  ))
-                )}
-              </Card>
-              );
-            })}
-
-            {data.projects.some(project => !project.brandId || !data.brands.some(item => item.id === project.brandId)) && (
-              <Card>
-                <Text style={{ color: C.text, fontWeight: '800' }}>
-                  Noch keiner Marke zugeordnet
-                </Text>
-                {data.projects
-                  .filter(project => !project.brandId || !data.brands.some(item => item.id === project.brandId))
-                  .map(project => (
-                    <View key={project.id} style={{ marginTop: 10 }}>
-                      <Text style={{ color: C.text, fontWeight: '700' }}>
-                        {project.name}
-                      </Text>
-                      <View style={{ marginTop: 8, gap: 8 }}>
-                        <Btn title="Projekt öffnen" onPress={() => openProject(project)} />
-                        <Btn title="Projekt bearbeiten" secondary onPress={() => editProject(project)} />
-                      </View>
-                    </View>
                   ))}
               </Card>
             )}
           </>
         )}
-
         {tab === 'create' && (
           <>
             <Text
@@ -1055,29 +1101,6 @@ function MarketingApp() {
                   </View>
                 )}
               </View>
-            </Card>
-
-            <Card>
-              <Text
-                style={{
-                  color: C.warnText,
-                  fontWeight: '800',
-                }}
-              >
-                Entwicklungsstand
-              </Text>
-
-              <Text
-                style={{
-                  color: C.textMuted,
-                  lineHeight: 21,
-                  marginTop: 7,
-                }}
-              >
-                Dies ist das native Expo-/React-Native-Grundgerüst.
-                KI-Generierung, Voiceover, Videoschnitt und
-                Veröffentlichung werden schrittweise ergänzt.
-              </Text>
             </Card>
           </>
         )}
