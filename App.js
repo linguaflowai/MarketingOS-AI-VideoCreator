@@ -171,6 +171,7 @@ function ThemeSelector() {
     </View>
   );
 }
+
 function MarketingApp() {
   const C = useColors();
 
@@ -180,6 +181,9 @@ function MarketingApp() {
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [ready, setReady] = useState(false);
+
+  const [editingProjectId, setEditingProjectId] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -240,27 +244,180 @@ function MarketingApp() {
     Alert.alert('Gespeichert', 'Das Markenprofil wurde angelegt.');
   };
 
+  const startNewProject = () => {
+    setEditingProjectId(null);
+    setName('');
+    setGoal('');
+    setTab('create');
+  };
+
+  const editProject = project => {
+    setEditingProjectId(project.id);
+    setName(project.name || '');
+    setGoal(project.goal || '');
+    setTab('create');
+  };
+
   const addProject = () => {
     if (!name.trim()) {
       Alert.alert('Hinweis', 'Bitte gib einen Projektnamen ein.');
       return;
     }
 
-    setData(current => ({
-      ...current,
-      projects: [
-        {
-          id: String(Date.now()),
-          name: name.trim(),
-          goal: goal.trim(),
-        },
-        ...current.projects,
-      ],
-    }));
+    if (editingProjectId) {
+      setData(current => ({
+        ...current,
+        projects: current.projects.map(project =>
+          project.id === editingProjectId
+            ? {
+                ...project,
+                name: name.trim(),
+                goal: goal.trim(),
+              }
+            : project
+        ),
+      }));
+    } else {
+      const project = {
+        id: String(Date.now()),
+        name: name.trim(),
+        goal: goal.trim(),
+      };
+
+      setData(current => ({
+        ...current,
+        projects: [project, ...current.projects],
+      }));
+    }
 
     setName('');
     setGoal('');
+    setEditingProjectId(null);
     setTab('projects');
+  };
+
+  const openProject = project => {
+    setSelectedProject(project);
+    setTab('video');
+  };
+
+  const deleteProject = project => {
+    Alert.alert(
+      'Projekt löschen',
+      'Möchtest du dieses Projekt einschließlich des gespeicherten Video-Entwurfs wirklich löschen?',
+      [
+        {
+          text: 'Abbrechen',
+          style: 'cancel',
+        },
+        {
+          text: 'Löschen',
+          style: 'destructive',
+          onPress: async () => {
+            setData(current => ({
+              ...current,
+              projects: current.projects.filter(
+                item => item.id !== project.id
+              ),
+            }));
+
+            try {
+              const stored = await AsyncStorage.getItem(
+                '@marketingos_video_drafts'
+              );
+
+              const drafts = stored ? JSON.parse(stored) : [];
+
+              const remaining = Array.isArray(drafts)
+                ? drafts.filter(draft =>
+                    draft.projectId !== project.id &&
+                    draft.id !== project.id
+                  )
+                : [];
+
+              await AsyncStorage.setItem(
+                '@marketingos_video_drafts',
+                JSON.stringify(remaining)
+              );
+            } catch (error) {
+              console.error(
+                '[MarketingOS] Draft deletion error:',
+                error
+              );
+            }
+
+            if (selectedProject?.id === project.id) {
+              setSelectedProject(null);
+              setTab('projects');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleSaveVideoDraft = draft => {
+    if (!draft) return;
+
+    const projectId = String(
+      draft.projectId ||
+      selectedProject?.id ||
+      draft.id ||
+      Date.now()
+    );
+
+    setData(current => {
+      const existing = current.projects.find(
+        project => project.id === projectId
+      );
+
+      const savedProject = {
+        ...(existing || {}),
+        ...(selectedProject?.id === projectId
+          ? selectedProject
+          : {}),
+        id: projectId,
+        name:
+          existing?.name ||
+          selectedProject?.name ||
+          draft.title ||
+          'Video-Projekt',
+        goal:
+          existing?.goal ||
+          selectedProject?.goal ||
+          draft.goal ||
+          '',
+        videoDraftId: projectId,
+        videoDraft: {
+          ...draft,
+          projectId,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+
+      return {
+        ...current,
+        projects: existing
+          ? current.projects.map(project =>
+              project.id === projectId
+                ? savedProject
+                : project
+            )
+          : [savedProject, ...current.projects],
+      };
+    });
+
+    setSelectedProject(current =>
+      current?.id === projectId
+        ? {
+            ...current,
+            videoDraft: {
+              ...draft,
+              projectId,
+            },
+          }
+        : current
+    );
   };
 
   if (!ready) {
@@ -295,8 +452,12 @@ function MarketingApp() {
         />
 
         <VideoStudioScreen
-          onBack={() => setTab('home')}
-          onSave={() => {}}
+          initialProject={selectedProject}
+          onBack={() => {
+            setSelectedProject(null);
+            setTab('projects');
+          }}
+          onSave={handleSaveVideoDraft}
         />
       </>
     );
@@ -395,8 +556,7 @@ function MarketingApp() {
           paddingTop: 8,
           paddingBottom: 24,
         }}
-      >
-        {tab === 'home' && (
+      >        {tab === 'home' && (
           <>
             <Card>
               <Text
@@ -434,7 +594,7 @@ function MarketingApp() {
               <View style={{ marginTop: 18 }}>
                 <Btn
                   title="Neues Projekt anlegen"
-                  onPress={() => setTab('create')}
+                  onPress={startNewProject}
                 />
               </View>
             </Card>
@@ -493,17 +653,27 @@ function MarketingApp() {
               Arbeitsbereiche
             </Text>
 
-            <Card>
-              <Text style={{ color: C.text, fontWeight: '700' }}>
-                01  Projekt- und Markenverwaltung
-              </Text>
-            </Card>
+            <Pressable onPress={() => setTab('projects')}>
+              <Card>
+                <Text style={{ color: C.text, fontWeight: '700' }}>
+                  01  Projekt- und Markenverwaltung
+                </Text>
+                <Text style={{ color: C.textMuted, marginTop: 6 }}>
+                  Projekte öffnen, bearbeiten oder löschen.
+                </Text>
+              </Card>
+            </Pressable>
 
-            <Card>
-              <Text style={{ color: C.text, fontWeight: '700' }}>
-                02  Social-Media-Inhaltsplanung
-              </Text>
-            </Card>
+            <Pressable onPress={() => setTab('brands')}>
+              <Card>
+                <Text style={{ color: C.text, fontWeight: '700' }}>
+                  02  Markenverwaltung
+                </Text>
+                <Text style={{ color: C.textMuted, marginTop: 6 }}>
+                  Deine gespeicherten Markenprofile verwalten.
+                </Text>
+              </Card>
+            </Pressable>
 
             <Card>
               <Text style={{ color: C.text, fontWeight: '700' }}>
@@ -513,7 +683,10 @@ function MarketingApp() {
               <View style={{ marginTop: 14 }}>
                 <Btn
                   title="Video Studio öffnen"
-                  onPress={() => setTab('video')}
+                  onPress={() => {
+                    setSelectedProject(null);
+                    setTab('video');
+                  }}
                 />
               </View>
 
@@ -526,23 +699,34 @@ function MarketingApp() {
               </View>
             </Card>
 
-            <Card>
-              <Text style={{ color: C.text, fontWeight: '700' }}>
-                04  Vorschau und Bearbeitung
-              </Text>
-            </Card>
+            <Pressable onPress={() => setTab('renderer-test')}>
+              <Card>
+                <Text style={{ color: C.text, fontWeight: '700' }}>
+                  04  Vorschau und Bearbeitung
+                </Text>
+                <Text style={{ color: C.textMuted, marginTop: 6 }}>
+                  Renderer und Szenenbearbeitung öffnen.
+                </Text>
+              </Card>
+            </Pressable>
 
-            <Card>
-              <Text style={{ color: C.text, fontWeight: '700' }}>
-                05  Videoexport
-              </Text>
-            </Card>
+            <Pressable onPress={() => setTab('renderer-test')}>
+              <Card>
+                <Text style={{ color: C.text, fontWeight: '700' }}>
+                  05  Videoexport
+                </Text>
+                <Text style={{ color: C.textMuted, marginTop: 6 }}>
+                  Zum Video-Renderer wechseln.
+                </Text>
+              </Card>
+            </Pressable>
 
             <Card>
               <ThemeSelector />
             </Card>
           </>
         )}
+
         {tab === 'projects' && (
           <>
             <Text
@@ -556,18 +740,18 @@ function MarketingApp() {
               Deine Projekte
             </Text>
 
+            <View style={{ marginBottom: 12 }}>
+              <Btn
+                title="Neues Projekt anlegen"
+                onPress={startNewProject}
+              />
+            </View>
+
             {data.projects.length === 0 ? (
               <Card>
                 <Text style={{ color: C.textMuted }}>
                   Noch keine Projekte angelegt.
                 </Text>
-
-                <View style={{ marginTop: 14 }}>
-                  <Btn
-                    title="Projekt erstellen"
-                    onPress={() => setTab('create')}
-                  />
-                </View>
               </Card>
             ) : (
               data.projects.map(project => (
@@ -590,6 +774,39 @@ function MarketingApp() {
                   >
                     {project.goal || 'Keine Beschreibung'}
                   </Text>
+
+                  <View style={{ marginTop: 14, gap: 9 }}>
+                    <Btn
+                      title="Projekt im Video Studio öffnen"
+                      onPress={() => openProject(project)}
+                    />
+
+                    <Btn
+                      title="Projekt bearbeiten"
+                      secondary
+                      onPress={() => editProject(project)}
+                    />
+
+                    <Pressable
+                      onPress={() => deleteProject(project)}
+                      style={{
+                        padding: 12,
+                        borderRadius: 11,
+                        borderWidth: 1,
+                        borderColor: C.danger || '#B94A48',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: C.danger || '#E06B68',
+                          fontWeight: '800',
+                        }}
+                      >
+                        Projekt löschen
+                      </Text>
+                    </Pressable>
+                  </View>
                 </Card>
               ))
             )}
@@ -663,7 +880,9 @@ function MarketingApp() {
                 marginBottom: 12,
               }}
             >
-              Neues Projekt
+              {editingProjectId
+                ? 'Projekt bearbeiten'
+                : 'Neues Projekt'}
             </Text>
 
             <Card>
@@ -695,9 +914,28 @@ function MarketingApp() {
 
               <View style={{ marginTop: 17 }}>
                 <Btn
-                  title="Projekt anlegen"
+                  title={
+                    editingProjectId
+                      ? 'Änderungen speichern'
+                      : 'Projekt anlegen'
+                  }
                   onPress={addProject}
                 />
+
+                {editingProjectId && (
+                  <View style={{ marginTop: 10 }}>
+                    <Btn
+                      title="Bearbeitung abbrechen"
+                      secondary
+                      onPress={() => {
+                        setEditingProjectId(null);
+                        setName('');
+                        setGoal('');
+                        setTab('projects');
+                      }}
+                    />
+                  </View>
+                )}
               </View>
             </Card>
 
