@@ -42,6 +42,13 @@ const IMAGE_EXTENSIONS = [
   '.heic',
 ];
 
+const BANNER_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+];
+
 const BANNER_DURATION_SECONDS = 4;
 const DEFAULT_SCENE_DURATION = 7;
 
@@ -84,20 +91,31 @@ function normalizeFolderName(value) {
     .replace(/[\s_-]+/g, '');
 }
 
-function createEmptySceneText(index) {
+function stripImageExtension(fileName) {
+  return String(fileName || '').replace(
+    /\.(jpg|jpeg|png|webp)$/i,
+    ''
+  );
+}
+
+function createEmptySceneText(index, sceneDuration = DEFAULT_SCENE_DURATION) {
   return {
     title: '',
     subtitle: '',
     description: '',
     voiceText: '',
-    duration: DEFAULT_SCENE_DURATION,
-    startTime: index * DEFAULT_SCENE_DURATION,
+    duration: sceneDuration,
+    startTime: index * sceneDuration,
     audioAsset: null,
     label: `Szene ${index + 1}`,
   };
 }
 
-function parseGeminiSceneResponse(responseText, expectedCount) {
+function parseGeminiSceneResponse(
+  responseText,
+  expectedCount,
+  sceneDuration = DEFAULT_SCENE_DURATION
+) {
   if (
     typeof responseText !== 'string' ||
     !responseText.trim()
@@ -194,8 +212,8 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
       subtitle: subtitle.slice(0, 180),
       description: description.slice(0, 1200),
       voiceText: voiceText.slice(0, 700),
-      duration: DEFAULT_SCENE_DURATION,
-      startTime: index * DEFAULT_SCENE_DURATION,
+      duration: sceneDuration,
+      startTime: index * sceneDuration,
       audioAsset: null,
       label: `Szene ${index + 1}`,
     };
@@ -208,7 +226,6 @@ function parseGeminiSceneResponse(responseText, expectedCount) {
     scenes: parsedScenes,
   };
 }
-
 export default function VideoRendererTestScreen({
   onBack,
   onProjectDataChange,
@@ -218,6 +235,10 @@ export default function VideoRendererTestScreen({
 }) {
   const C = useColors();
   const styles = createStyles(C);
+
+  const initialDuration = Number(
+    initialProject?.durationPerScene || DEFAULT_SCENE_DURATION
+  );
 
   const initialScreenshots = Array.isArray(initialProject?.screenshotUris)
     ? initialProject.screenshotUris.map((uri, index) => ({
@@ -233,20 +254,28 @@ export default function VideoRendererTestScreen({
   const [sceneTexts, setSceneTexts] = useState(
     Array.isArray(initialProject?.scenes)
       ? initialProject.scenes
-      : initialScreenshots.map((_, index) => createEmptySceneText(index))
+      : initialScreenshots.map((_, index) =>
+          createEmptySceneText(index, initialDuration)
+        )
   );
   const [detectedScreenshotLanguage, setDetectedScreenshotLanguage] =
     useState(initialProject?.detectedLanguage || null);
 
-  const [bannerRootUri, setBannerRootUri] = useState('');
-  const [bannerRootName, setBannerRootName] = useState('');
-  const [bannerUri, setBannerUri] = useState('');
-  const [bannerName, setBannerName] = useState('');
+  const [bannerRootUri, setBannerRootUri] = useState(
+    initialProject?.bannerRootUri || ''
+  );
+  const [bannerRootName, setBannerRootName] = useState(
+    initialProject?.bannerRootUri ? 'Banner-Hauptordner ausgewählt' : ''
+  );
+  const [bannerUri, setBannerUri] = useState(
+    initialProject?.bannerUri || ''
+  );
+  const [bannerName, setBannerName] = useState(
+    initialProject?.bannerName || ''
+  );
   const [bannerLoading, setBannerLoading] = useState(false);
 
-  const [duration, setDuration] = useState(
-    String(initialProject?.durationPerScene || DEFAULT_SCENE_DURATION)
-  );
+  const [duration, setDuration] = useState(String(initialDuration));
   const [format, setFormat] = useState(
     initialProject?.videoFormat || 'portrait'
   );
@@ -259,17 +288,18 @@ export default function VideoRendererTestScreen({
   const [outputPath, setOutputPath] = useState('');
   const [savedPath, setSavedPath] = useState('');
 
-  const baseDuration =
-    selectedImages.length * (Number(duration) || 0);
-
+  const numericDuration = Number(duration) || 0;
+  const baseDuration = selectedImages.length * numericDuration;
+  const hasBannerConfigured = Boolean(bannerUri || bannerRootUri);
   const totalDuration =
-    baseDuration +
-    (bannerUri || initialProject?.bannerUri
-      ? BANNER_DURATION_SECONDS
-      : 0);
+    baseDuration + (hasBannerConfigured ? BANNER_DURATION_SECONDS : 0);
 
   useEffect(() => {
     if (!initialProject) return;
+
+    const projDuration = Number(
+      initialProject.durationPerScene || DEFAULT_SCENE_DURATION
+    );
 
     const screenshots = Array.isArray(initialProject.screenshotUris)
       ? initialProject.screenshotUris.map((uri, index) => ({
@@ -283,25 +313,40 @@ export default function VideoRendererTestScreen({
     setSceneTexts(
       Array.isArray(initialProject.scenes)
         ? initialProject.scenes
-        : screenshots.map((_, index) => createEmptySceneText(index))
+        : screenshots.map((_, index) =>
+            createEmptySceneText(index, projDuration)
+          )
     );
 
     setDetectedScreenshotLanguage(
       initialProject.detectedLanguage || null
     );
 
-    setDuration(
-      String(initialProject.durationPerScene || DEFAULT_SCENE_DURATION)
+    setBannerRootUri(initialProject.bannerRootUri || '');
+    setBannerRootName(
+      initialProject.bannerRootUri ? 'Banner-Hauptordner ausgewählt' : ''
     );
+    setBannerUri(initialProject.bannerUri || '');
+    setBannerName(initialProject.bannerName || '');
 
+    setDuration(String(projDuration));
     setFormat(initialProject.videoFormat || 'portrait');
   }, [initialProject?.id]);
+
+  function getCurrentSceneDuration() {
+    const parsed = Number(duration);
+    return Number.isInteger(parsed) && parsed >= 2 && parsed <= 15
+      ? parsed
+      : DEFAULT_SCENE_DURATION;
+  }
 
   function getScreenshotLanguage() {
     const languageFolder = getScreenshotLanguageFolder();
 
-    return languageFolder ||
-      'Sprache der Screenshots automatisch erkennen';
+    return (
+      languageFolder ||
+      'Sprache der Screenshots automatisch erkennen'
+    );
   }
 
   function getScreenshotLanguageFolder() {
@@ -331,8 +376,8 @@ export default function VideoRendererTestScreen({
 
           const lowerName = fileName.toLowerCase();
 
-          const isImage = IMAGE_EXTENSIONS.some(
-            extension => lowerName.endsWith(extension)
+          const isImage = IMAGE_EXTENSIONS.some(extension =>
+            lowerName.endsWith(extension)
           );
 
           if (isImage) {
@@ -377,10 +422,7 @@ export default function VideoRendererTestScreen({
 
       setEntries(validEntries);
 
-      setFolderStack(previous => [
-        ...previous,
-        { uri, name },
-      ]);
+      setFolderStack(previous => [...previous, { uri, name }]);
     } catch (error) {
       Alert.alert(
         'Ordner konnte nicht geöffnet werden',
@@ -390,8 +432,7 @@ export default function VideoRendererTestScreen({
       setLoading(false);
     }
   }
-
-  async function chooseRootFolder() {
+    async function chooseRootFolder() {
     if (Platform.OS !== 'android') {
       Alert.alert(
         'Nicht verfügbar',
@@ -488,9 +529,8 @@ export default function VideoRendererTestScreen({
   function toggleImage(entry) {
     setOutputPath('');
     setSavedPath('');
-    setBannerUri('');
-    setBannerName('');
 
+    const sceneDuration = getCurrentSceneDuration();
     const existingIndex = selectedImages.findIndex(
       item => item.uri === entry.uri
     );
@@ -500,18 +540,26 @@ export default function VideoRendererTestScreen({
         item => item.uri !== entry.uri
       );
 
-      const nextScenes = sceneTexts.filter(
-        (_, index) => index !== existingIndex
-      ).map((scene, index) => ({
-        ...scene,
-        duration: DEFAULT_SCENE_DURATION,
-        startTime: index * DEFAULT_SCENE_DURATION,
-      }));
+      const nextScenes = sceneTexts
+        .filter((_, index) => index !== existingIndex)
+        .map((scene, index) => ({
+          ...scene,
+          duration: sceneDuration,
+          startTime: index * sceneDuration,
+        }));
 
       setSelectedImages(nextImages);
       setSceneTexts(nextScenes);
       setDetectedScreenshotLanguage(null);
-      notifyProjectDataChange(nextScenes, null, nextImages);
+      setBannerUri('');
+      setBannerName('');
+      notifyProjectDataChange({
+        nextScenes,
+        nextLanguage: null,
+        nextImages,
+        nextBannerUri: '',
+        nextBannerName: '',
+      });
       return;
     }
 
@@ -526,25 +574,39 @@ export default function VideoRendererTestScreen({
     const nextImages = [...selectedImages, entry];
     const nextScenes = [
       ...sceneTexts,
-      createEmptySceneText(sceneTexts.length),
+      createEmptySceneText(sceneTexts.length, sceneDuration),
     ];
 
     setSelectedImages(nextImages);
     setSceneTexts(nextScenes);
     setDetectedScreenshotLanguage(null);
+    setBannerUri('');
+    setBannerName('');
 
-    notifyProjectDataChange(nextScenes, null, nextImages);
+    notifyProjectDataChange({
+      nextScenes,
+      nextLanguage: null,
+      nextImages,
+      nextBannerUri: '',
+      nextBannerName: '',
+    });
   }
-    function notifyProjectDataChange(
+
+  function notifyProjectDataChange({
     nextScenes = sceneTexts,
     nextLanguage = detectedScreenshotLanguage,
     nextImages = selectedImages,
-  ) {
+    nextDuration = getCurrentSceneDuration(),
+    nextFormat = format,
+    nextBannerRootUri = bannerRootUri,
+    nextBannerUri = bannerUri,
+    nextBannerName = bannerName,
+  } = {}) {
     if (typeof onProjectDataChange !== 'function') {
       return;
     }
 
-    const seconds = Number(duration) || DEFAULT_SCENE_DURATION;
+    const hasBanner = Boolean(nextBannerUri || nextBannerRootUri);
 
     onProjectDataChange({
       projectBrief,
@@ -552,11 +614,14 @@ export default function VideoRendererTestScreen({
       scenes: nextScenes,
       screenshotUris: nextImages.map(item => item.uri),
       screenshotNames: nextImages.map(item => item.name),
-      durationPerScene: seconds,
-      videoFormat: format,
+      durationPerScene: nextDuration,
+      videoFormat: nextFormat,
+      bannerRootUri: nextBannerRootUri,
+      bannerUri: nextBannerUri,
+      bannerName: nextBannerName,
       totalDuration:
-        nextImages.length * seconds +
-        (bannerUri ? BANNER_DURATION_SECONDS : 0),
+        nextImages.length * nextDuration +
+        (hasBanner ? BANNER_DURATION_SECONDS : 0),
     });
   }
 
@@ -568,7 +633,7 @@ export default function VideoRendererTestScreen({
     );
 
     setSceneTexts(nextScenes);
-    notifyProjectDataChange(nextScenes);
+    notifyProjectDataChange({ nextScenes });
 
     setOutputPath('');
     setSavedPath('');
@@ -579,22 +644,7 @@ export default function VideoRendererTestScreen({
     setOutputPath('');
     setSavedPath('');
 
-    if (typeof onProjectDataChange === 'function') {
-      const seconds = Number(duration) || DEFAULT_SCENE_DURATION;
-
-      onProjectDataChange({
-        projectBrief,
-        detectedLanguage: detectedScreenshotLanguage,
-        scenes: sceneTexts,
-        screenshotUris: selectedImages.map(item => item.uri),
-        screenshotNames: selectedImages.map(item => item.name),
-        durationPerScene: seconds,
-        videoFormat: formatId,
-        totalDuration:
-          selectedImages.length * seconds +
-          (bannerUri ? BANNER_DURATION_SECONDS : 0),
-      });
-    }
+    notifyProjectDataChange({ nextFormat: formatId });
   }
 
   function validateVideoSettings() {
@@ -634,9 +684,11 @@ export default function VideoRendererTestScreen({
 
     return true;
   }
-
-  async function findMatchingBanner() {
-    if (!bannerRootUri) {
+    async function findMatchingBanner(
+    targetRootUri = bannerRootUri,
+    languageOverride = detectedScreenshotLanguage
+  ) {
+    if (!targetRootUri) {
       return null;
     }
 
@@ -646,8 +698,9 @@ export default function VideoRendererTestScreen({
       const folderLanguage = getScreenshotLanguageFolder();
 
       const languageCandidates = [
-        detectedScreenshotLanguage?.name,
-        detectedScreenshotLanguage?.nativeName,
+        languageOverride?.name,
+        languageOverride?.nativeName,
+        languageOverride?.code,
         folderLanguage,
       ].filter(Boolean);
 
@@ -656,23 +709,28 @@ export default function VideoRendererTestScreen({
       }
 
       // Ausschließlich Dateien direkt im Banner-Hauptordner lesen.
-      const bannerEntries = await readFolderEntries(bannerRootUri);
+      const bannerEntries = await readFolderEntries(targetRootUri);
 
       const normalizedLanguages = new Set(
         languageCandidates.map(normalizeFolderName)
       );
 
-      // Ausschließlich JPG-Dateien mit passendem Sprachnamen zulassen.
+      // Gängige Bilddateien (.jpg, .jpeg, .png, .webp) mit passendem Sprachnamen zulassen.
       const matchingBanner = bannerEntries.find(entry => {
         if (entry.isDirectory) {
           return false;
         }
 
-        if (!entry.name.toLowerCase().endsWith('.jpg')) {
+        const lowerName = entry.name.toLowerCase();
+        const isSupportedBanner = BANNER_EXTENSIONS.some(ext =>
+          lowerName.endsWith(ext)
+        );
+
+        if (!isSupportedBanner) {
           return false;
         }
 
-        const languageName = entry.name.replace(/\.jpg$/i, '');
+        const languageName = stripImageExtension(entry.name);
 
         return normalizedLanguages.has(
           normalizeFolderName(languageName)
@@ -701,15 +759,39 @@ export default function VideoRendererTestScreen({
         return;
       }
 
-      setBannerRootUri(permission.directoryUri);
+      const rootUri = permission.directoryUri;
+      setBannerRootUri(rootUri);
       setBannerRootName('Banner-Hauptordner ausgewählt');
-      setBannerUri('');
-      setBannerName('');
 
-      Alert.alert(
-        'Banner-Ordner gespeichert',
-        'Beim Erstellen wird direkt nach einer Banner-Bilddatei mit dem passenden Sprachnamen gesucht, zum Beispiel Deutsch.jpg.'
-      );
+      const immediateMatch = await findMatchingBanner(rootUri);
+
+      if (immediateMatch) {
+        setBannerUri(immediateMatch.uri);
+        setBannerName(immediateMatch.name);
+        notifyProjectDataChange({
+          nextBannerRootUri: rootUri,
+          nextBannerUri: immediateMatch.uri,
+          nextBannerName: immediateMatch.name,
+        });
+
+        Alert.alert(
+          'Banner gefunden',
+          `Passende Endkarte direkt erkannt: ${immediateMatch.name}`
+        );
+      } else {
+        setBannerUri('');
+        setBannerName('');
+        notifyProjectDataChange({
+          nextBannerRootUri: rootUri,
+          nextBannerUri: '',
+          nextBannerName: '',
+        });
+
+        Alert.alert(
+          'Banner-Ordner gespeichert',
+          'Der Ordner ist gespeichert. Sobald eine Sprache erkannt oder ein Sprachordner geöffnet ist, wird automatisch nach der passenden Bilddatei (z. B. Deutsch.jpg oder English.png) gesucht.'
+        );
+      }
     } catch (error) {
       Alert.alert(
         'Fehler',
@@ -745,6 +827,8 @@ export default function VideoRendererTestScreen({
     setAnalyzingAI(true);
 
     try {
+      const sceneDuration = getCurrentSceneDuration();
+
       const result = await analyzeScreenshotsWithGemini({
         imageUris: selectedImages.map(item => item.uri),
         language: getScreenshotLanguage(),
@@ -758,7 +842,8 @@ export default function VideoRendererTestScreen({
 
       const parsed = parseGeminiSceneResponse(
         responseText,
-        selectedImages.length
+        selectedImages.length,
+        sceneDuration
       );
 
       const detectedLanguage = {
@@ -801,8 +886,8 @@ export default function VideoRendererTestScreen({
 
           return {
             ...scene,
-            duration: DEFAULT_SCENE_DURATION,
-            startTime: index * DEFAULT_SCENE_DURATION,
+            duration: sceneDuration,
+            startTime: index * sceneDuration,
             description:
               String(enrichedScene.description || scene.description || '')
                 .trim()
@@ -825,13 +910,31 @@ export default function VideoRendererTestScreen({
 
       setSceneTexts(finalScenes);
       setDetectedScreenshotLanguage(detectedLanguage);
-      notifyProjectDataChange(
-        finalScenes,
-        detectedLanguage
-      );
 
-      setBannerUri('');
-      setBannerName('');
+      let matchedBannerUri = '';
+      let matchedBannerName = '';
+
+      if (bannerRootUri) {
+        const match = await findMatchingBanner(
+          bannerRootUri,
+          detectedLanguage
+        );
+        if (match) {
+          matchedBannerUri = match.uri;
+          matchedBannerName = match.name;
+        }
+      }
+
+      setBannerUri(matchedBannerUri);
+      setBannerName(matchedBannerName);
+
+      notifyProjectDataChange({
+        nextScenes: finalScenes,
+        nextLanguage: detectedLanguage,
+        nextBannerUri: matchedBannerUri,
+        nextBannerName: matchedBannerName,
+      });
+
       setOutputPath('');
       setSavedPath('');
 
@@ -850,8 +953,7 @@ export default function VideoRendererTestScreen({
       setAnalyzingAI(false);
     }
   }
-
-  function getVoiceoverLanguageTag() {
+    function getVoiceoverLanguageTag() {
     const languageTag = String(
       detectedScreenshotLanguage?.code || ''
     ).trim();
@@ -978,12 +1080,13 @@ export default function VideoRendererTestScreen({
       const languageLabel =
         detectedScreenshotLanguage?.name ||
         detectedScreenshotLanguage?.nativeName ||
+        detectedScreenshotLanguage?.code ||
         getScreenshotLanguageFolder() ||
         'erkannte Sprache';
 
       Alert.alert(
         'Keine passende Endkarte gefunden',
-        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${languageLabel}" gefunden. Du kannst das Video ohne Endkarte erstellen.`,
+        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${languageLabel}" (.jpg, .jpeg, .png, .webp) gefunden. Du kannst das Video ohne Endkarte erstellen.`,
         [
           { text: 'Abbrechen', style: 'cancel' },
           {
@@ -998,7 +1101,8 @@ export default function VideoRendererTestScreen({
     setCreating(true);
     setOutputPath('');
     setSavedPath('');
-        try {
+
+    try {
       const videoPath =
         await createVideoFromImagesWithTextBannerAndVoiceover(
           selectedImages.map(item => item.uri),
@@ -1120,8 +1224,7 @@ export default function VideoRendererTestScreen({
       setSaving(false);
     }
   }
-
-  return (
+    return (
     <SafeAreaView
       style={styles.safeArea}
       edges={embedded ? ['top'] : ['top', 'bottom']}
@@ -1239,9 +1342,17 @@ export default function VideoRendererTestScreen({
                 setSelectedImages([]);
                 setSceneTexts([]);
                 setDetectedScreenshotLanguage(null);
+                setBannerUri('');
+                setBannerName('');
                 setOutputPath('');
                 setSavedPath('');
-                notifyProjectDataChange([], null, []);
+                notifyProjectDataChange({
+                  nextScenes: [],
+                  nextLanguage: null,
+                  nextImages: [],
+                  nextBannerUri: '',
+                  nextBannerName: '',
+                });
               }}
             >
               <Text style={styles.secondaryButtonText}>
@@ -1258,11 +1369,11 @@ export default function VideoRendererTestScreen({
 
           <Text style={styles.helperText}>
             Der Renderer sucht direkt im ausgewählten Banner-Hauptordner
-            nach einer Bilddatei, deren Dateiname der von Gemini erkannten
-            Screenshot-Sprache entspricht. Beispiel: English.jpg.
-            Falls keine Sprache erkannt wurde, wird der Screenshot-Ordnername
-            als Rückfalloption verwendet. Das Banner wird als vier Sekunden
-            lange Endkarte angehängt.
+            nach einer Bilddatei (.jpg, .jpeg, .png, .webp), deren Dateiname
+            der von Gemini erkannten Screenshot-Sprache entspricht. Beispiel:
+            English.jpg. Falls keine Sprache erkannt wurde, wird der
+            Screenshot-Ordnername als Rückfalloption verwendet. Das Banner
+            wird als vier Sekunden lange Endkarte angehängt.
           </Text>
 
           <TouchableOpacity
@@ -1294,8 +1405,9 @@ export default function VideoRendererTestScreen({
             </Text>
           ) : (
             <Text style={styles.helperText}>
-              Noch kein passendes Banner gefunden. Die Suche erfolgt beim
-              Erstellen des Videos.
+              {bannerRootUri
+                ? 'Banner-Ordner bereit. Die passende Sprachdatei wird nach der KI-Analyse oder beim Erstellen zugeordnet.'
+                : 'Noch kein Banner-Ordner ausgewählt.'}
             </Text>
           )}
         </View>
@@ -1348,6 +1460,16 @@ export default function VideoRendererTestScreen({
               const parsed = Number.parseInt(value, 10);
               if (Number.isFinite(parsed)) {
                 setDuration(String(parsed));
+                const updatedScenes = sceneTexts.map((scene, idx) => ({
+                  ...scene,
+                  duration: parsed,
+                  startTime: idx * parsed,
+                }));
+                setSceneTexts(updatedScenes);
+                notifyProjectDataChange({
+                  nextScenes: updatedScenes,
+                  nextDuration: parsed,
+                });
               } else if (value === '') {
                 setDuration('');
               }
@@ -1364,7 +1486,6 @@ export default function VideoRendererTestScreen({
             Mit Banner-Endkarte: {totalDuration} Sekunden
           </Text>
         </View>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             5. KI-Szenentexte erstellen
@@ -1501,7 +1622,8 @@ export default function VideoRendererTestScreen({
           <TouchableOpacity
             style={styles.secondaryButton}
             onPress={createVideoWithoutText}
-            disabled={creating || selectedImages.length === 0}          >
+            disabled={creating || selectedImages.length === 0}
+          >
             <Text style={styles.secondaryButtonText}>
               Video ohne Szenentexte erstellen
             </Text>
@@ -1572,7 +1694,6 @@ export default function VideoRendererTestScreen({
     </SafeAreaView>
   );
 }
-
 const createStyles = C => StyleSheet.create({
   safeArea: {
     flex: 1,
