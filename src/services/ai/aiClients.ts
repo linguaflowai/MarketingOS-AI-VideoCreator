@@ -762,13 +762,6 @@ async function getApprovedGroqModels(
       ),
   );
 
-  /*
-   * Groq wird nur verwendet, wenn ein Modell explizit
-   * in der Richtlinie als kostenlos freigegeben ist.
-   * Die bloße Verfügbarkeit in der API-Modellliste
-   * beweist keine kostenlose Nutzung.
-   */
-
   return (policy.groq ?? [])
     .filter(isApprovedModel)
     .map((model) => model.id)
@@ -848,11 +841,6 @@ export async function healGemini():
           continue;
         }
 
-        /*
-         * Bei anderen Fehlern wird nicht blind
-         * auf weitere Modelle umgeschaltet.
-         */
-
         return null;
       }
 
@@ -903,11 +891,6 @@ async function geminiModelChain():
     ...GEMINI_PREFERRED_MODELS,
     ...approved,
   ];
-
-  /*
-   * Auch manuelle Modellüberschreibungen müssen
-   * durch die Free-Tier-Richtlinie freigegeben sein.
-   */
 
   const policy = await loadModelPolicy();
 
@@ -1340,11 +1323,6 @@ async function runProvider(
           };
         }
 
-        /*
-         * HTTP 400 und andere Fehler lösen keinen
-         * Modellwechsel und keine Selbstheilung aus.
-         */
-
         return {
           result: null,
           errorKind: kind,
@@ -1403,11 +1381,6 @@ async function runProvider(
         status: 0,
         message,
       });
-
-      /*
-       * Netzwerkfehler führen nicht zu einem
-       * automatischen Wechsel auf ein anderes Modell.
-       */
 
       if (lastError === 'network') {
         return {
@@ -1484,10 +1457,6 @@ async function readImageAsBase64(
   const mimeType = getImageMimeType(uri);
 
   try {
-    /*
-     * Expo FileSystem unterstützt auf Android auch
-     * SAF-Adressen aus dem Android-Dateiauswahlsystem.
-     */
     const data = await FileSystem.readAsStringAsync(
       uri,
       {
@@ -1534,6 +1503,7 @@ function buildScreenshotAnalysisPrompt(
 Du bist ein professioneller Marketing- und Video-Creator.
 
 Analysiere alle ${imageCount} angehängten Original-Screenshots.
+Jedes Bild ist direkt davor mit "=== SCREENSHOT X VON ${imageCount} ===" beschriftet.
 
 SPRACHERKENNUNG:
 - Erkenne die Sprache ausschließlich anhand der sichtbaren Texte
@@ -1544,8 +1514,9 @@ SPRACHERKENNUNG:
 - Bei mehreren Sprachen gilt die überwiegende App-Sprache.
 
 INHALT:
-- Die Reihenfolge der Bilder ist verbindlich.
-- Bild 1 entspricht Szene 1 usw.
+- Die Nummerierung "=== SCREENSHOT X VON ${imageCount} ===" ist streng verbindlich.
+- Screenshot 1 entspricht exakt index 1, Screenshot 2 entspricht exakt index 2 usw.
+- Vertausche niemals die Reihenfolge der Screenshots.
 - Erfinde keine Funktionen.
 - Erhalte Produkt- und Funktionsnamen.
 - Erstelle pro Bild einen kurzen Titel und Untertitel.
@@ -1639,12 +1610,6 @@ export async function analyzeScreenshotsWithGemini(
     );
   }
 
-  /*
-   * Bilder werden in der ausgewählten Reihenfolge
-   * eingelesen. Es findet keine automatische Sortierung
-   * nach Dateiname oder Änderungsdatum statt.
-   */
-
   const imageParts: GeminiImagePart[] = [];
   let totalBase64Size = 0;
 
@@ -1690,11 +1655,20 @@ export async function analyzeScreenshotsWithGemini(
     request.imageUris.length,
   );
 
+  const labeledImageParts = imageParts.flatMap(
+    (imagePart, index) => [
+      {
+        text: `=== SCREENSHOT ${index + 1} VON ${imageParts.length} ===`,
+      },
+      imagePart,
+    ],
+  );
+
   const parts = [
     {
       text: prompt,
     },
-    ...imageParts,
+    ...labeledImageParts,
   ];
     let lastError: AiErrorKind = 'model';
 
@@ -1748,22 +1722,10 @@ export async function analyzeScreenshotsWithGemini(
 
         lastError = kind;
 
-        /*
-         * Nur ein echter Modellfehler (404) erlaubt
-         * den Wechsel zum nächsten freigegebenen
-         * Bildmodell.
-         */
-
         if (kind === 'model') {
           setModelCooldown('gemini', model);
           continue;
         }
-
-        /*
-         * Bei HTTP 429 wird sofort abgebrochen.
-         * Es gibt keinen Wechsel auf ein anderes
-         * Modell und keinen Groq-Fallback.
-         */
 
         if (kind === 'limit' || kind === 'key') {
           setProviderCooldown('gemini', kind);
@@ -1831,11 +1793,6 @@ export async function analyzeScreenshotsWithGemini(
         status: 0,
         message,
       });
-
-      /*
-       * Netzwerkfehler führen nicht zu einem
-       * automatischen Wechsel auf ein anderes Modell.
-       */
 
       throw new AiError(
         `Die Verbindung zur Gemini-Bildanalyse ist fehlgeschlagen: ${message}`,
@@ -1906,16 +1863,6 @@ export async function generateText(
         request,
         attempts,
       );
-
-      /*
-       * SELF-HEALING:
-       * Nur wenn ein Modell tatsächlich HTTP 404
-       * zurückgegeben hat, wird die aktuelle Google-
-       * Modellliste erneut abgefragt.
-       *
-       * HTTP 429, 400, Netzwerkfehler und ungültige
-       * API-Schlüssel lösen keine Selbstheilung aus.
-       */
 
       if (
         !run.result &&
