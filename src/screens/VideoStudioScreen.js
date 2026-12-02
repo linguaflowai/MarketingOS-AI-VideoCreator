@@ -57,6 +57,17 @@ function getDetectedVideoLanguage(detectedLanguage, fallback) {
   );
 }
 
+function resolveInitialLanguageState(requestedLanguage) {
+  const clean = String(requestedLanguage || '').trim();
+  if (!clean) {
+    return { baseLanguage: 'Deutsch', custom: '' };
+  }
+  if (LANGUAGES.includes(clean)) {
+    return { baseLanguage: clean, custom: '' };
+  }
+  return { baseLanguage: '', custom: clean };
+}
+
 function Field({
   styles,
   placeholderColor,
@@ -126,6 +137,9 @@ export default function VideoStudioScreen({
   const styles = createStyles(C);
 
   const existingDraft = initialProject?.videoDraft || initialProject || null;
+  const initialLangState = resolveInitialLanguageState(
+    existingDraft?.requestedLanguage
+  );
 
   const [stage, setStage] = useState(
     initialProject ? 'overview' : 'project'
@@ -140,10 +154,10 @@ export default function VideoStudioScreen({
   const [audience, setAudience] = useState(
     existingDraft?.audience || existingDraft?.targetAudience || ''
   );
-  const [language, setLanguage] = useState(
-    existingDraft?.requestedLanguage || 'Deutsch'
+  const [language, setLanguage] = useState(initialLangState.baseLanguage);
+  const [customLanguage, setCustomLanguage] = useState(
+    initialLangState.custom
   );
-  const [customLanguage, setCustomLanguage] = useState('');
   const [goal, setGoal] = useState(
     existingDraft?.goal || GOALS[0]
   );
@@ -177,6 +191,9 @@ export default function VideoStudioScreen({
       : [],
     durationPerScene: Number(existingDraft?.durationPerScene) || 7,
     videoFormat: existingDraft?.format || 'portrait',
+    bannerRootUri: existingDraft?.bannerRootUri || '',
+    bannerUri: existingDraft?.bannerUri || '',
+    bannerName: existingDraft?.bannerName || '',
     totalDuration: Number(existingDraft?.totalDuration) || 0,
   });
 
@@ -199,6 +216,9 @@ export default function VideoStudioScreen({
         screenshotNames: [],
         durationPerScene: 7,
         videoFormat: 'portrait',
+        bannerRootUri: '',
+        bannerUri: '',
+        bannerName: '',
         totalDuration: 0,
       });
       setStage('project');
@@ -206,13 +226,14 @@ export default function VideoStudioScreen({
     }
 
     const draft = initialProject.videoDraft || initialProject;
+    const langState = resolveInitialLanguageState(draft.requestedLanguage);
 
     setProjectId(String(initialProject.id || draft.id || createId()));
     setTitle(draft.title || initialProject.name || '');
     setProduct(draft.product || draft.productName || '');
     setAudience(draft.audience || draft.targetAudience || '');
-    setLanguage(draft.requestedLanguage || 'Deutsch');
-    setCustomLanguage('');
+    setLanguage(langState.baseLanguage);
+    setCustomLanguage(langState.custom);
     setGoal(draft.goal || initialProject.goal || GOALS[0]);
     setStyle(draft.style || STYLES[0]);
     setPostingText(draft.posting?.description || '');
@@ -229,13 +250,15 @@ export default function VideoStudioScreen({
         : [],
       durationPerScene: Number(draft.durationPerScene) || 7,
       videoFormat: draft.format || 'portrait',
+      bannerRootUri: draft.bannerRootUri || '',
+      bannerUri: draft.bannerUri || '',
+      bannerName: draft.bannerName || '',
       totalDuration: Number(draft.totalDuration) || 0,
     });
 
     setStage('overview');
   }, [initialProject?.id]);
-
-  const selectedLanguage = customLanguage.trim() || language;
+    const selectedLanguage = customLanguage.trim() || language || 'Deutsch';
 
   const detectedVideoLanguage = getDetectedVideoLanguage(
     rendererData.detectedLanguage,
@@ -421,6 +444,9 @@ export default function VideoStudioScreen({
         screenshotUris: rendererData.screenshotUris || [],
         screenshotNames: rendererData.screenshotNames || [],
         durationPerScene: rendererData.durationPerScene || 7,
+        bannerRootUri: rendererData.bannerRootUri || '',
+        bannerUri: rendererData.bannerUri || '',
+        bannerName: rendererData.bannerName || '',
         totalDuration: rendererData.totalDuration || 0,
         goal,
         style,
@@ -474,8 +500,7 @@ export default function VideoStudioScreen({
       );
     }
   }
-
-  if (stage === 'overview') {
+    if (stage === 'overview') {
     const overviewProject = {
       ...(initialProject || {}),
       id: projectId,
@@ -494,6 +519,9 @@ export default function VideoStudioScreen({
         screenshotNames: rendererData.screenshotNames,
         durationPerScene: rendererData.durationPerScene,
         format: rendererData.videoFormat,
+        bannerRootUri: rendererData.bannerRootUri,
+        bannerUri: rendererData.bannerUri,
+        bannerName: rendererData.bannerName,
         totalDuration: rendererData.totalDuration,
         goal,
         style,
@@ -505,7 +533,8 @@ export default function VideoStudioScreen({
         },
       },
     };
-        return (
+
+    return (
       <SafeAreaView style={styles.safeArea}>
         <VideoProjectOverview
           project={overviewProject}
@@ -546,7 +575,10 @@ export default function VideoStudioScreen({
               screenshotUris: rendererData.screenshotUris,
               screenshotNames: rendererData.screenshotNames,
               durationPerScene: rendererData.durationPerScene,
-              format: rendererData.videoFormat,
+              videoFormat: rendererData.videoFormat,
+              bannerRootUri: rendererData.bannerRootUri,
+              bannerUri: rendererData.bannerUri,
+              bannerName: rendererData.bannerName,
               totalDuration: rendererData.totalDuration,
             }}
           />
@@ -711,7 +743,12 @@ export default function VideoStudioScreen({
               placeholderColor={C.textMuted}
               label="Andere Videosprache (optional)"
               value={customLanguage}
-              onChangeText={setCustomLanguage}
+              onChangeText={value => {
+                setCustomLanguage(value);
+                if (value.trim()) {
+                  setLanguage('');
+                }
+              }}
               placeholder="Weitere Sprache eingeben"
             />
 
@@ -763,7 +800,6 @@ export default function VideoStudioScreen({
     </SafeAreaView>
   );
 }
-
 function createStyles(C) {
   return StyleSheet.create({
     safeArea: {
