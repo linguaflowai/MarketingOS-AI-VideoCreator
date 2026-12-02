@@ -214,6 +214,7 @@ export default function VideoRendererTestScreen({
   onProjectDataChange,
   projectBrief = null,
   initialProject = null,
+  embedded = false,
 }) {
   const C = useColors();
   const styles = createStyles(C);
@@ -483,7 +484,8 @@ export default function VideoRendererTestScreen({
       setLoading(false);
     }
   }
-    function toggleImage(entry) {
+
+  function toggleImage(entry) {
     setOutputPath('');
     setSavedPath('');
     setBannerUri('');
@@ -533,8 +535,7 @@ export default function VideoRendererTestScreen({
 
     notifyProjectDataChange(nextScenes, null, nextImages);
   }
-
-  function notifyProjectDataChange(
+    function notifyProjectDataChange(
     nextScenes = sceneTexts,
     nextLanguage = detectedScreenshotLanguage,
     nextImages = selectedImages,
@@ -997,8 +998,7 @@ export default function VideoRendererTestScreen({
     setCreating(true);
     setOutputPath('');
     setSavedPath('');
-
-    try {
+        try {
       const videoPath =
         await createVideoFromImagesWithTextBannerAndVoiceover(
           selectedImages.map(item => item.uri),
@@ -1024,7 +1024,8 @@ export default function VideoRendererTestScreen({
       setCreating(false);
     }
   }
-    async function createVideoWithoutText() {
+
+  async function createVideoWithoutText() {
     if (!validateVideoSettings()) return;
 
     setCreating(true);
@@ -1121,7 +1122,10 @@ export default function VideoRendererTestScreen({
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={embedded ? ['top'] : ['top', 'bottom']}
+    >
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -1497,8 +1501,7 @@ export default function VideoRendererTestScreen({
           <TouchableOpacity
             style={styles.secondaryButton}
             onPress={createVideoWithoutText}
-            disabled={creating || selectedImages.length === 0}
-          >
+            disabled={creating || selectedImages.length === 0}          >
             <Text style={styles.secondaryButtonText}>
               Video ohne Szenentexte erstellen
             </Text>
