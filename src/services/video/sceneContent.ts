@@ -35,7 +35,7 @@ export type TikTokPostContent = {
   completeText: string;
 };
 
-const DEFAULT_SCENE_DURATION = 4;
+const DEFAULT_SCENE_DURATION = 7;
 const MAX_TITLE_LENGTH = 100;
 const MAX_SUBTITLE_LENGTH = 180;
 const MAX_DESCRIPTION_LENGTH = 1200;
