@@ -391,8 +391,7 @@ class VideoRendererModule : Module() {
                 .setEffects(effects)
                 .build()
         }
-
-        // Die Banner-Endkarte wird nach allen Screenshots angehängt.
+                // Die Banner-Endkarte wird nach allen Screenshots angehängt.
         val sequenceItems = editedItems.toMutableList()
 
         if (!bannerUri.isNullOrBlank()) {
@@ -414,8 +413,10 @@ class VideoRendererModule : Module() {
             sequenceItems.add(editedBanner)
         }
 
+        // Die Bildsequenz enthält ausschließlich Videodaten.
+        // Die separate Voiceover-Sequenz liefert den Ton.
         val videoSequence =
-            EditedMediaItemSequence.withAudioAndVideoFrom(
+            EditedMediaItemSequence.withVideoFrom(
                 sequenceItems
             )
 
@@ -617,7 +618,8 @@ class VideoRendererModule : Module() {
             false
         }
     }
-        /**
+
+    /**
      * Wechselt zwischen acht unterschiedlichen Kamerabewegungen.
      */
     private fun createCameraMovement(
