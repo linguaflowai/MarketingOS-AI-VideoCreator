@@ -1,557 +1,499 @@
 import React from 'react';
 import {
+  Image,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useColors } from '../theme/ThemeContext';
 
-const BANNER_DURATION_SECONDS = 4;
+import { useColors } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
+
+function formatLanguageLabel(detectedLanguage, fallbackLanguage) {
+  if (!detectedLanguage) {
+    return fallbackLanguage || 'Nicht erkannt';
+  }
+
+  const parts = [
+    detectedLanguage.nativeName,
+    detectedLanguage.name &&
+    detectedLanguage.name !== detectedLanguage.nativeName
+      ? detectedLanguage.name
+      : null,
+    detectedLanguage.code ? `(${detectedLanguage.code})` : null,
+  ].filter(Boolean);
+
+  return parts.join(' ');
+}
 
 export default function VideoProjectOverview({
   project,
-  videoData,
-  postingText,
-  hashtags,
-  detectedVideoLanguage,
-  saving,
   onBack,
-  onContinue,
-  onEdit,
-  onSave,
+  onEditDetails,
+  onOpenRenderer,
+  onSaveProject,
+  onGenerateTiktok,
+  onShareTiktok,
+  tiktokLoading = false,
 }) {
   const C = useColors();
+  const { t } = useI18n();
   const styles = createStyles(C);
 
-  const draft = project?.videoDraft || project || {};
-  const scenes = Array.isArray(videoData?.scenes)
-    ? videoData.scenes
+  if (!project) {
+    return null;
+  }
+
+  const screenshots = Array.isArray(project.screenshotUris)
+    ? project.screenshotUris
     : [];
-  const screenshotCount = Array.isArray(videoData?.screenshotUris)
-    ? videoData.screenshotUris.length
-    : 0;
-
-  const projectName =
-    draft.title ||
-    project?.name ||
-    'Videoprojekt';
-
-  const durationPerScene =
-    Number(videoData?.durationPerScene) || 7;
-
-  const formatLabels = {
-    portrait: 'Hochformat 9:16',
-    landscape: 'Querformat 16:9',
-    feed: 'Feed 4:5',
-  };
-
-  const format =
-    formatLabels[videoData?.videoFormat] || 'Hochformat 9:16';
-
-  const hasBanner = Boolean(
-    videoData?.bannerUri ||
-      videoData?.bannerRootUri ||
-      draft.bannerUri ||
-      draft.bannerRootUri
-  );
-
-  const bannerStatus =
-    videoData?.bannerName ||
-    draft.bannerName ||
-    (hasBanner
-      ? 'Banner-Ordner ausgewählt (4s Endkarte)'
-      : 'Keine Endkarte ausgewählt');
-
-  const estimatedDuration =
-    Number(videoData?.totalDuration) ||
-    scenes.length * durationPerScene +
-      (scenes.length > 0 && hasBanner ? BANNER_DURATION_SECONDS : 0);
+  const screenshotNames = Array.isArray(project.screenshotNames)
+    ? project.screenshotNames
+    : [];
+  const scenes = Array.isArray(project.scenes) ? project.scenes : [];
+  const hasBanner = Boolean(project.bannerUri || project.bannerRootUri);
+  const durationPerScene = Number(project.durationPerScene || 7);
+  const totalDuration =
+    screenshots.length * durationPerScene + (hasBanner ? 4 : 0);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <TouchableOpacity
-          onPress={onBack}
-          style={styles.backButton}
-        >
-          <Text style={styles.backText}>
-            Zurück zu den Projekten
-          </Text>
-        </TouchableOpacity>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.header}>
+        {typeof onBack === 'function' && (
+          <Pressable onPress={onBack} style={styles.backButton}>
+            <Text style={styles.backText}>{t('overviewBackBtn')}</Text>
+          </Pressable>
+        )}
 
-        <Text style={styles.heading}>
-          Projektübersicht
-        </Text>
-
+        <Text style={styles.eyebrow}>{t('overviewHeading').toUpperCase()}</Text>
+        <Text style={styles.title}>{project.title || 'Marketing-Video'}</Text>
         <Text style={styles.subtitle}>
-          Hier findest du die Inhalte, Einstellungen und
-          bisherigen Ergebnisse dieses Videoprojekts.
+          {project.product || t('projectGoalEmpty')}
         </Text>
+      </View>
 
-        <View style={styles.card}>
-          <Text style={styles.eyebrow}>
-            VIDEOPROJEKT
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Video-Parameter</Text>
+
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>{t('studioLangLabel')}</Text>
+          <Text style={styles.metaValue}>
+            {formatLanguageLabel(
+              project.detectedLanguage,
+              project.language
+            )}
           </Text>
-
-          <Text style={styles.projectName}>
-            {projectName}
-          </Text>
-
-          <Text style={styles.projectGoal}>
-            {project?.goal ||
-              draft.goal ||
-              'Noch keine Projektbeschreibung hinterlegt.'}
-          </Text>
-
-          <View style={styles.divider} />
-
-          <InfoRow
-            label="App oder Produkt"
-            value={
-              draft.product ||
-              draft.productName ||
-              'Noch nicht angegeben'
-            }
-            styles={styles}
-          />
-
-          <InfoRow
-            label="Zielgruppe"
-            value={
-              draft.audience ||
-              draft.targetAudience ||
-              'Noch nicht angegeben'
-            }
-            styles={styles}
-          />
-
-          <InfoRow
-            label="Videosprache"
-            value={
-              detectedVideoLanguage ||
-              draft.language ||
-              draft.requestedLanguage ||
-              'Noch nicht festgelegt'
-            }
-            styles={styles}
-          />
-
-          <InfoRow
-            label="Marketingziel"
-            value={draft.goal || 'Noch nicht festgelegt'}
-            styles={styles}
-          />
-
-          <InfoRow
-            label="Videostil"
-            value={draft.style || 'Noch nicht festgelegt'}
-            styles={styles}
-          />
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            Video und Szenen
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>{t('step3Title')}</Text>
+          <Text style={styles.metaValue}>
+            {project.videoFormat || 'portrait'}
           </Text>
+        </View>
 
-          <View style={styles.stats}>
-            <Stat
-              value={String(screenshotCount)}
-              label="Screenshots"
-              styles={styles}
-            />
-            <Stat
-              value={String(scenes.length)}
-              label="Szenen"
-              styles={styles}
-            />
-            <Stat
-              value={`${durationPerScene}s`}
-              label="Je Szene"
-              styles={styles}
-            />
+        <View style={styles.metaRow}>
+          <Text style={styles.metaLabel}>{t('step4Title')}</Text>
+          <Text style={styles.metaValue}>
+            {durationPerScene} s · {totalDuration} s
+          </Text>
+        </View>
+
+        {project.audience ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>{t('studioAudienceLabel')}</Text>
+            <Text style={styles.metaValue}>{project.audience}</Text>
           </View>
+        ) : null}
 
-          <InfoRow
-            label="Videoformat"
-            value={format}
-            styles={styles}
-          />
+        {project.goal ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>{t('studioGoalLabel')}</Text>
+            <Text style={styles.metaValue}>{project.goal}</Text>
+          </View>
+        ) : null}
 
-          <InfoRow
-            label="Banner-Endkarte"
-            value={bannerStatus}
-            styles={styles}
-          />
+        {project.style ? (
+          <View style={styles.metaRow}>
+            <Text style={styles.metaLabel}>{t('studioStyleLabel')}</Text>
+            <Text style={styles.metaValue}>{project.style}</Text>
+          </View>
+        ) : null}
+      </View>
 
-          <InfoRow
-            label="Gesamtdauer"
-            value={
-              estimatedDuration > 0
-                ? `${estimatedDuration} Sekunden`
-                : 'Noch nicht berechnet'
-            }
-            styles={styles}
-          />
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>
+          {t('overviewScreenshotsTitle')} ({screenshots.length})
+        </Text>
 
-          {scenes.length > 0 ? (
-            <View style={styles.sceneList}>
-              <Text style={styles.label}>
-                Szenenübersicht
-              </Text>
+        {screenshots.length === 0 ? (
+          <Text style={styles.emptyText}>
+            {t('overviewNoScreenshots')}
+          </Text>
+        ) : (
+          screenshots.map((uri, index) => {
+            const scene = scenes[index] || {};
+            const fileName =
+              screenshotNames[index] || `${t('sceneHeading')} ${index + 1}`;
 
-              {scenes.map((scene, index) => (
-                <View
-                  key={scene.id || `scene-${index}`}
-                  style={styles.sceneItem}
-                >
-                  <Text style={styles.sceneNumber}>
-                    {String(index + 1).padStart(2, '0')}
-                  </Text>
-
-                  <View style={styles.sceneContent}>
-                    <Text style={styles.sceneTitle}>
-                      {scene.title || `Szene ${index + 1}`}
+            return (
+              <View
+                key={`${uri}-${index}`}
+                style={styles.sceneItem}
+              >
+                <View style={styles.sceneHeader}>
+                  <Image
+                    source={{ uri }}
+                    style={styles.thumbnail}
+                  />
+                  <View style={styles.sceneMeta}>
+                    <Text style={styles.sceneIndex}>
+                      {t('sceneHeading')} {index + 1} · {durationPerScene} s
                     </Text>
-
-                    {!!scene.subtitle && (
-                      <Text style={styles.sceneSubtitle}>
-                        {scene.subtitle}
+                    <Text
+                      style={styles.fileName}
+                      numberOfLines={1}
+                    >
+                      {fileName}
+                    </Text>
+                    {scene.title ? (
+                      <Text style={styles.sceneTitle}>
+                        {scene.title}
                       </Text>
-                    )}
-
-                    {!!scene.voiceText && (
-                      <Text
-                        style={styles.sceneVoice}
-                        numberOfLines={3}
-                      >
-                        {scene.voiceText}
-                      </Text>
-                    )}
+                    ) : null}
                   </View>
                 </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.emptyText}>
-              Für dieses Projekt wurden noch keine Szenen
-              erstellt. Öffne den Renderer, um Screenshots
-              auszuwählen und die Szenen zu bearbeiten.
+
+                {scene.subtitle ? (
+                  <Text style={styles.sceneSubtitle}>
+                    {scene.subtitle}
+                  </Text>
+                ) : null}
+
+                {scene.voiceText ? (
+                  <View style={styles.voiceBox}>
+                    <Text style={styles.voiceLabel}>
+                      {t('sceneVoiceLabel')}
+                    </Text>
+                    <Text style={styles.voiceText}>
+                      {scene.voiceText}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>{t('overviewBannerTitle')}</Text>
+        <Text style={styles.metaValue}>
+          {project.bannerName ||
+            (project.bannerRootUri
+              ? 'Banner-Hauptordner verknüpft'
+              : t('overviewNoBanner'))}
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>{t('tiktokFooterTitle')}</Text>
+        <Text style={styles.emptyText}>
+          {t('tiktokFooterDesc')}
+        </Text>
+
+        {project.tiktokDescription ? (
+          <View style={styles.tiktokBox}>
+            <Text style={styles.voiceLabel}>{t('tiktokDescLabel')}</Text>
+            <Text style={styles.voiceText}>
+              {project.tiktokDescription}
             </Text>
+
+            {Array.isArray(project.tiktokHashtags) &&
+            project.tiktokHashtags.length > 0 ? (
+              <>
+                <Text style={[styles.voiceLabel, { marginTop: 10 }]}>
+                  {t('tiktokTagsLabel')}
+                </Text>
+                <Text style={styles.hashtagText}>
+                  {project.tiktokHashtags.join(' ')}
+                </Text>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View style={styles.buttonGroup}>
+          {typeof onGenerateTiktok === 'function' && (
+            <Pressable
+              onPress={onGenerateTiktok}
+              disabled={tiktokLoading}
+              style={[
+                styles.secondaryButton,
+                tiktokLoading && { opacity: 0.6 },
+              ]}
+            >
+              <Text style={styles.secondaryButtonText}>
+                {tiktokLoading
+                  ? '...'
+                  : project.tiktokDescription
+                    ? t('tiktokRegenerateBtn')
+                    : t('tiktokGenerateBtn')}
+              </Text>
+            </Pressable>
           )}
+
+          {project.tiktokDescription &&
+            typeof onShareTiktok === 'function' && (
+              <Pressable
+                onPress={onShareTiktok}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  {t('tiktokShareBtn')}
+                </Text>
+              </Pressable>
+            )}
         </View>
+      </View>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            TikTok-Beitrag
-          </Text>
-
-          {postingText ? (
-            <View style={styles.postingBlock}>
-              <Text style={styles.label}>
-                Beitragsbeschreibung
-              </Text>
-              <Text style={styles.postingText}>
-                {postingText}
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.emptyText}>
-              Noch keine TikTok-Beschreibung gespeichert.
+      <View style={styles.actions}>
+        {typeof onOpenRenderer === 'function' && (
+          <Pressable
+            onPress={onOpenRenderer}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryButtonText}>
+              {t('overviewOpenRendererBtn')}
             </Text>
-          )}
+          </Pressable>
+        )}
 
-          {hashtags ? (
-            <View style={styles.postingBlock}>
-              <Text style={styles.label}>
-                Hashtags
-              </Text>
-              <Text style={styles.hashtags}>
-                {hashtags}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        {typeof onEditDetails === 'function' && (
+          <Pressable
+            onPress={onEditDetails}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {t('overviewEditBtn')}
+            </Text>
+          </Pressable>
+        )}
 
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={onContinue}
-        >
-          <Text style={styles.primaryButtonText}>
-            Video-Renderer öffnen
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={onEdit}
-        >
-          <Text style={styles.secondaryButtonText}>
-            Projektangaben bearbeiten
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.saveButton}
-          onPress={onSave}
-          disabled={saving}
-        >
-          <Text style={styles.saveButtonText}>
-            {saving ? 'Wird gespeichert ...' : 'Projekt speichern'}
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
+        {typeof onSaveProject === 'function' && (
+          <Pressable
+            onPress={onSaveProject}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {t('overviewSaveBtn')}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </ScrollView>
   );
-}
-function InfoRow({ label, value, styles }) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>
-        {label}
-      </Text>
-      <Text style={styles.infoValue}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function Stat({ value, label, styles }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>
-        {value}
-      </Text>
-      <Text style={styles.statLabel}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function createStyles(C) {
-  return StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: C.background,
-    },
-    content: {
-      padding: 16,
-      paddingBottom: 32,
-    },
-    backButton: {
-      alignSelf: 'flex-start',
-      paddingVertical: 9,
-      paddingHorizontal: 12,
-      borderRadius: 9,
-      backgroundColor: C.card,
-      marginBottom: 16,
-    },
-    backText: {
-      color: C.accentText,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    heading: {
-      color: C.text,
-      fontSize: 25,
-      fontWeight: '800',
-    },
-    subtitle: {
-      color: C.textMuted,
-      fontSize: 13,
-      lineHeight: 20,
-      marginTop: 6,
-      marginBottom: 18,
-    },
-    card: {
-      backgroundColor: C.card,
-      borderColor: C.cardBorder,
-      borderWidth: 1,
-      borderRadius: 15,
-      padding: 15,
-      marginBottom: 13,
-    },
-    eyebrow: {
-      color: C.accent,
-      fontSize: 10,
-      fontWeight: '800',
-      letterSpacing: 1.5,
-    },
-    projectName: {
-      color: C.text,
-      fontSize: 21,
-      fontWeight: '800',
-      marginTop: 7,
-    },
-    projectGoal: {
-      color: C.textMuted,
-      fontSize: 13,
-      lineHeight: 20,
-      marginTop: 7,
-    },
-    divider: {
-      height: 1,
-      backgroundColor: C.cardBorder,
-      marginVertical: 14,
-    },
-    infoRow: {
-      paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: C.cardBorder,
-    },
-    infoLabel: {
-      color: C.textMuted,
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    infoValue: {
-      color: C.text,
-      fontSize: 13,
-      lineHeight: 19,
-      marginTop: 4,
-    },
-    sectionTitle: {
-      color: C.text,
-      fontSize: 17,
-      fontWeight: '800',
-      marginBottom: 13,
-    },
-    stats: {
-      flexDirection: 'row',
-      gap: 8,
-      marginBottom: 12,
-    },
-    stat: {
-      flex: 1,
-      backgroundColor: C.background,
-      borderWidth: 1,
-      borderColor: C.cardBorder,
-      borderRadius: 10,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    statValue: {
-      color: C.accent,
-      fontSize: 21,
-      fontWeight: '900',
-    },
-    statLabel: {
-      color: C.textMuted,
-      fontSize: 10,
-      marginTop: 4,
-    },
-    sceneList: {
-      marginTop: 15,
-    },
-    label: {
-      color: C.textMuted,
-      fontSize: 11,
-      fontWeight: '700',
-      marginBottom: 7,
-    },
-    sceneItem: {
-      flexDirection: 'row',
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: C.cardBorder,
-    },
-    sceneNumber: {
-      color: C.accent,
-      fontSize: 13,
-      fontWeight: '900',
-      width: 32,
-      paddingTop: 2,
-    },
-    sceneContent: {
-      flex: 1,
-    },
-    sceneTitle: {
-      color: C.text,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-    sceneSubtitle: {
-      color: C.textMuted,
-      fontSize: 12,
-      marginTop: 3,
-    },
-    sceneVoice: {
-      color: C.textMuted,
-      fontSize: 11,
-      lineHeight: 17,
-      marginTop: 5,
-    },
-    emptyText: {
-      color: C.textMuted,
-      fontSize: 12,
-      lineHeight: 19,
-    },
-    postingBlock: {
-      marginBottom: 12,
-    },
-    postingText: {
-      color: C.text,
-      fontSize: 13,
-      lineHeight: 20,
-    },
-    hashtags: {
-      color: C.accentText,
-      fontSize: 12,
-      lineHeight: 19,
-    },
-    primaryButton: {
-      minHeight: 49,
-      borderRadius: 11,
-      backgroundColor: C.accent,
-      padding: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 2,
-    },
-    primaryButtonText: {
-      color: C.isDark ? C.background : C.text,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    secondaryButton: {
-      minHeight: 47,
-      borderWidth: 1,
-      borderColor: C.accent,
-      backgroundColor: C.accentSoft,
-      borderRadius: 11,
-      padding: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 10,
-    },
-    secondaryButtonText: {
-      color: C.accentText,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-    saveButton: {
-      minHeight: 47,
-      backgroundColor: C.card,
-      borderColor: C.cardBorder,
-      borderWidth: 1,
-      borderRadius: 11,
-      padding: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 10,
-    },
-    saveButtonText: {
-      color: C.text,
-      fontSize: 13,
-      fontWeight: '800',
-    },
-  });
-}
+          }
+          const createStyles = C => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: C.background,
+  },
+  content: {
+    padding: 18,
+    paddingBottom: 42,
+  },
+  header: {
+    marginBottom: 18,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  backText: {
+    color: C.accentText,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  eyebrow: {
+    color: C.accentText,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.8,
+  },
+  title: {
+    color: C.text,
+    fontSize: 26,
+    fontWeight: '900',
+    marginTop: 6,
+  },
+  subtitle: {
+    color: C.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 6,
+  },
+  card: {
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    color: C.text,
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 12,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: C.cardBorder,
+  },
+  metaLabel: {
+    color: C.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  metaValue: {
+    color: C.text,
+    fontSize: 13,
+    fontWeight: '700',
+    flex: 1.4,
+    textAlign: 'right',
+  },
+  emptyText: {
+    color: C.textMuted,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  sceneItem: {
+    borderTopWidth: 1,
+    borderTopColor: C.cardBorder,
+    paddingTop: 12,
+    marginTop: 12,
+  },
+  sceneHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  thumbnail: {
+    width: 54,
+    height: 96,
+    borderRadius: 10,
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+  },
+  sceneMeta: {
+    flex: 1,
+  },
+  sceneIndex: {
+    color: C.accentText,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  fileName: {
+    color: C.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  sceneTitle: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 6,
+  },
+  sceneSubtitle: {
+    color: C.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+  },
+  voiceBox: {
+    backgroundColor: C.background,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 11,
+    marginTop: 10,
+  },
+  voiceLabel: {
+    color: C.accentText,
+    fontSize: 11,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  voiceText: {
+    color: C.text,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  tiktokBox: {
+    backgroundColor: C.background,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+  },
+  hashtagText: {
+    color: C.accentText,
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 19,
+  },
+  buttonGroup: {
+    marginTop: 12,
+    gap: 9,
+  },
+  actions: {
+    marginTop: 4,
+    gap: 10,
+  },
+  primaryButton: {
+    backgroundColor: C.accent,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  primaryButtonText: {
+    color: C.isDark ? C.background : C.text,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  secondaryButton: {
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    color: C.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+});
+          
