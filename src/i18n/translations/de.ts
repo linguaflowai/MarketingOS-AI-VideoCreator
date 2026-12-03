@@ -1,5 +1,4 @@
 export const de = {
-  // Navigation & Allgemein
   tabHome: 'Übersicht',
   tabBrands: 'Marken',
   tabProjects: 'Projekte',
@@ -16,7 +15,6 @@ export const de = {
   noticeTitle: 'Hinweis',
   errorTitle: 'Fehler',
 
-  // Startseite
   heroEyebrow: 'DEIN MARKETING-ARBEITSPLATZ',
   heroTitle: 'Ideen. Inhalte. Videos.',
   heroSubtitle: 'Eine zentrale native App, um deine Apps und Projekte für Social Media vorzubereiten.',
@@ -39,8 +37,8 @@ export const de = {
   appLanguageTitle: 'App-Sprache (68 Sprachen)',
   appLanguageSearch: 'Sprache suchen...',
 
-  // Marken
   brandsHeading: 'Markenprofile',
+  defaultBrandDesc: 'Sprachlern-App',
   brandNewTitle: 'Neue Marke hinzufügen',
   brandEditTitle: 'Marke bearbeiten',
   brandNamePlaceholder: 'Name deiner App oder Marke',
@@ -56,7 +54,6 @@ export const de = {
   brandNoProjects: 'Dieser Marke sind noch keine Projekte zugeordnet.',
   brandUnassignedTitle: 'Noch keiner Marke zugeordnet',
 
-  // Projekte
   projectsHeading: 'Deine Projekte',
   projectsEmpty: 'Noch keine Projekte angelegt.',
   projectGoalEmpty: 'Keine Beschreibung',
@@ -77,7 +74,6 @@ export const de = {
   projectGoalPlaceholder: 'Was möchtest du bewerben?',
   projectCreateBtn: 'Projekt anlegen',
 
-  // Video Studio & Übersicht
   studioHeading: 'Video Studio',
   studioSubtitle: 'Bearbeite die Projektdetails. Alle Szenen, Screenshots und TikTok-Inhalte bleiben dem Projekt zugeordnet.',
   studioProductLabel: 'App oder Produkt',
@@ -88,7 +84,15 @@ export const de = {
   studioCustomLangLabel: 'Andere Videosprache (optional)',
   studioCustomLangPlaceholder: 'z. B. 日本語 oder Türkisch',
   studioGoalLabel: 'Marketingziel',
+  goalDownloads: 'App-Downloads',
+  goalLaunch: 'Produkt-Launch',
+  goalExplain: 'Funktion erklären',
+  goalReach: 'Reichweite & Community',
   studioStyleLabel: 'Videostil',
+  styleModern: 'Modern & dynamisch',
+  styleClear: 'Klar & informativ',
+  styleEmotional: 'Emotional & nahbar',
+  styleShort: 'Kurz & direkt (TikTok/Reels)',
   studioStartBtn: 'Projekt erstellen und Video-Renderer öffnen',
   studioApplyBtn: 'Änderungen übernehmen',
   tiktokFooterTitle: 'TikTok-Beitrag',
@@ -102,6 +106,7 @@ export const de = {
   saveDraftBtn: 'Entwurf speichern',
   draftSavedMsg: 'Projektentwurf gespeichert.',
   overviewHeading: 'Projektübersicht',
+  overviewParamsTitle: 'Video-Parameter',
   overviewBackBtn: 'Zurück zu den Projekten',
   overviewOpenRendererBtn: 'Video-Renderer öffnen',
   overviewEditBtn: 'Projektangaben bearbeiten',
@@ -111,19 +116,29 @@ export const de = {
   overviewBannerTitle: 'Endkarte / Banner',
   overviewNoBanner: 'Kein Banner zugeordnet.',
 
-  // Video-Renderer
   rendererHeading: 'Video-Renderer testen',
   rendererDesc: 'Erstelle dynamische Marketingvideos aus deinen App-Screenshots.',
   step1Title: '1. Screenshot-Sprache auswählen',
+  step1Helper: 'Öffne den Sprachordner und wähle deine Screenshots durch Antippen in der gewünschten Reihenfolge aus.',
   chooseRootFolderBtn: 'Screenshot-Hauptordner auswählen',
   folderBackBtn: 'Eine Ordnerebene zurück',
   folderSelectedCount: 'Ausgewählt',
   folderResetBtn: 'Auswahl zurücksetzen',
   step2Title: '2. Passendes Sprachbanner',
+  step2Helper: 'Wähle den Banner-Hauptordner. Die passende Endkarte (4 Sek.) wird anhand der erkannten Screenshot-Sprache automatisch zugeordnet.',
   chooseBannerFolderBtn: 'Banner-Hauptordner auswählen',
+  bannerFolderSelected: 'Banner-Hauptordner ausgewählt',
   step3Title: '3. Videoformat',
+  formatPortraitLabel: '9:16 Hochformat',
+  formatPortraitDesc: 'TikTok, Instagram Reels & YouTube Shorts',
+  formatLandscapeLabel: '16:9 Querformat',
+  formatLandscapeDesc: 'YouTube Standard',
+  formatFeedLabel: '4:5 Feed',
+  formatFeedDesc: 'Instagram Feed',
   step4Title: '4. Szenendauer',
+  step4Helper: 'Standard: 7 Sekunden pro Screenshot. 8 Screenshots + 4 Sekunden Banner ergeben genau 60 Sekunden.',
   step5Title: '5. KI-Szenentexte erstellen',
+  step5Helper: 'Gemini erkennt die Sprache der Screenshots und erstellt passende Titel, Untertitel und Sprechtexte für Android-TTS.',
   analyzeAiBtn: 'Screenshots mit Gemini analysieren',
   sceneHeading: 'Szene',
   sceneTitleLabel: 'Überschrift',
@@ -139,11 +154,14 @@ export const de = {
   videoCreatedText: 'Video wurde erstellt.',
   saveDownloadsBtn: 'Video in Android-Downloads speichern',
 
-  // KI-Einstellungen
   aiHeading: 'KI-Einstellungen',
   aiTitle: 'KI-Anbieter verbinden',
   aiDesc: 'Verbinde deinen eigenen KI-Account mit MarketingOS AI. Du verwendest deinen persönlichen API-Schlüssel.',
   aiSelectProvider: 'Anbieter auswählen',
+  aiBadgePrimary: 'Standard',
+  aiBadgeFallback: 'Reserve',
+  aiGeminiDesc: 'Empfohlener Hauptanbieter für Text, Szenen und Screenshot-Analyse',
+  aiGroqDesc: 'Kostenlose Reserve für schnelle Text- und Ideenentwürfe',
   aiApiKeySection: 'API-Schlüssel',
   aiApiKeyLabel: 'Persönlicher API-Schlüssel',
   aiApiKeyPlaceholder: 'API-Schlüssel eingeben',
