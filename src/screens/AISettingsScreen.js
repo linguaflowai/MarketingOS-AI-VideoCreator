@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import { detectDeviceLanguageCode } from '../i18n/languages';
 
 import {
   PROVIDERS,
@@ -23,6 +24,15 @@ import {
   getProviderKey,
   saveProviderKey,
 } from '../services/ai/keyStore';
+
+// Rechtstexte (GitHub Pages, Repository linguaflow-recht, Ordner marketingos-ai):
+// deutsche Seiten bei deutscher Systemsprache, sonst die englischen.
+const LEGAL_BASE =
+  'https://github.io';
+const PRIVACY_URL_DE = LEGAL_BASE + 'datenschutz';
+const IMPRINT_URL_DE = LEGAL_BASE + 'impressum';
+const PRIVACY_URL_EN = LEGAL_BASE + 'privacy';
+const IMPRINT_URL_EN = LEGAL_BASE + 'imprint';
 
 function getCheckFeedback(status, providerName) {
   switch (status) {
@@ -62,6 +72,12 @@ function getCheckFeedback(status, providerName) {
 export default function AISettingsScreen({ onBack }) {
   const C = useColors();
   const { t } = useI18n();
+
+  const isGermanSystem = detectDeviceLanguageCode() === 'de';
+  const privacyUrl = isGermanSystem ? PRIVACY_URL_DE : PRIVACY_URL_EN;
+  const imprintUrl = isGermanSystem ? IMPRINT_URL_DE : IMPRINT_URL_EN;
+  const privacyLabel = isGermanSystem ? 'Datenschutzerklärung' : 'Privacy Policy';
+  const imprintLabel = isGermanSystem ? 'Impressum' : 'Imprint';
 
   const [selected, setSelected] = useState(PROVIDERS[0]);
   const [inputKey, setInputKey] = useState('');
@@ -188,11 +204,11 @@ export default function AISettingsScreen({ onBack }) {
     );
   }
 
-  async function openProviderPage() {
+  async function openExternalUrl(url) {
     try {
-      await Linking.openURL(info.keyUrl);
+      await Linking.openURL(url);
     } catch {
-      Alert.alert(t('errorTitle'), 'Die Seite des Anbieters konnte nicht geöffnet werden.');
+      Alert.alert(t('errorTitle'), 'Die Seite konnte nicht geöffnet werden.');
     }
   }
     const styles = createStyles(C);
@@ -307,7 +323,10 @@ export default function AISettingsScreen({ onBack }) {
                 </Pressable>
               </View>
 
-              <Pressable onPress={openProviderPage} style={styles.linkButton}>
+              <Pressable
+                onPress={() => openExternalUrl(info.keyUrl)}
+                style={styles.linkButton}
+              >
                 <Text style={styles.linkText}>
                   {t('aiGetKeyLink')}
                 </Text>
@@ -373,10 +392,32 @@ export default function AISettingsScreen({ onBack }) {
             {t('aiPrivacyText2')}
           </Text>
         </View>
+
+        <View style={styles.legalRow}>
+          <Pressable
+            onPress={() => openExternalUrl(privacyUrl)}
+            accessibilityRole="link"
+            style={styles.legalChip}
+          >
+            <Text style={styles.legalText} numberOfLines={1}>
+              {privacyLabel} ↗
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => openExternalUrl(imprintUrl)}
+            accessibilityRole="link"
+            style={styles.legalChip}
+          >
+            <Text style={styles.legalText} numberOfLines={1}>
+              {imprintLabel} ↗
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
-                  }
+                         }
                   const createStyles = C => StyleSheet.create({
   screen: {
     flex: 1,
@@ -592,6 +633,28 @@ export default function AISettingsScreen({ onBack }) {
     color: C.textMuted,
     fontSize: 13,
     lineHeight: 20,
+  },
+  legalRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  legalChip: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: C.card,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+  },
+  legalText: {
+    color: C.accentText,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });
                                           
