@@ -31,24 +31,24 @@ const PRESET_LANGUAGES = [
 ];
 
 const GOALS = [
-  'App-Downloads',
-  'Produkt-Launch',
-  'Funktion erklären',
-  'Reichweite & Community',
+  { value: 'App-Downloads', key: 'goalDownloads' },
+  { value: 'Produkt-Launch', key: 'goalLaunch' },
+  { value: 'Funktion erklären', key: 'goalExplain' },
+  { value: 'Reichweite & Community', key: 'goalReach' },
 ];
 
 const STYLES = [
-  'Modern & dynamisch',
-  'Klar & informativ',
-  'Emotional & nahbar',
-  'Kurz & direkt (TikTok/Reels)',
+  { value: 'Modern & dynamisch', key: 'styleModern' },
+  { value: 'Klar & informativ', key: 'styleClear' },
+  { value: 'Emotional & nahbar', key: 'styleEmotional' },
+  { value: 'Kurz & direkt (TikTok/Reels)', key: 'styleShort' },
 ];
 
 function createProjectId() {
   return `video_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function hydrateProject(initialProject) {
+function hydrateProject(initialProject, defaultTitle = 'Marketing-Video') {
   if (!initialProject) return null;
 
   const source = initialProject.videoDraft || initialProject;
@@ -62,7 +62,7 @@ function hydrateProject(initialProject) {
     title:
       source.title ||
       initialProject.name ||
-      'Marketing-Video',
+      defaultTitle,
     product:
       source.product ||
       initialProject.name ||
@@ -70,8 +70,8 @@ function hydrateProject(initialProject) {
     audience: source.audience || '',
     language: source.language || 'Deutsch',
     detectedLanguage: source.detectedLanguage || null,
-    goal: source.goal || initialProject.goal || GOALS[0],
-    style: source.style || STYLES[0],
+    goal: source.goal || initialProject.goal || GOALS[0].value,
+    style: source.style || STYLES[0].value,
     videoFormat: source.videoFormat || 'portrait',
     durationPerScene: Number(source.durationPerScene || 7),
     totalDuration: Number(source.totalDuration || 0),
@@ -123,7 +123,6 @@ function parseTiktokResponse(rawText) {
 
   return { description, hashtags };
 }
-
 export default function VideoStudioScreen({
   initialProject = null,
   onBack,
@@ -133,7 +132,7 @@ export default function VideoStudioScreen({
   const { t } = useI18n();
   const styles = createStyles(C);
 
-  const initialHydrated = hydrateProject(initialProject);
+  const initialHydrated = hydrateProject(initialProject, t('studioHeading'));
   const hasExistingProject = Boolean(initialHydrated);
 
   const [step, setStep] = useState(
@@ -155,19 +154,19 @@ export default function VideoStudioScreen({
       ? initialHydrated.language
       : ''
   );
-  const [goal, setGoal] = useState(initialHydrated?.goal || GOALS[0]);
-  const [style, setStyle] = useState(initialHydrated?.style || STYLES[0]);
+  const [goal, setGoal] = useState(initialHydrated?.goal || GOALS[0].value);
+  const [style, setStyle] = useState(initialHydrated?.style || STYLES[0].value);
   const [tiktokLoading, setTiktokLoading] = useState(false);
 
   useEffect(() => {
-    const next = hydrateProject(initialProject);
+    const next = hydrateProject(initialProject, t('studioHeading'));
     if (!next) return;
 
     setProject(next);
     setProduct(next.product || '');
     setAudience(next.audience || '');
-    setGoal(next.goal || GOALS[0]);
-    setStyle(next.style || STYLES[0]);
+    setGoal(next.goal || GOALS[0].value);
+    setStyle(next.style || STYLES[0].value);
 
     if (PRESET_LANGUAGES.includes(next.language)) {
       setLanguage(next.language);
@@ -211,7 +210,9 @@ export default function VideoStudioScreen({
     }
 
     return payload;
-  }  async function handleSaveDetails(openRendererAfter) {
+  }
+
+  async function handleSaveDetails(openRendererAfter) {
     if (!product.trim()) {
       Alert.alert(t('noticeTitle'), t('studioProductPlaceholder'));
       return;
@@ -252,8 +253,7 @@ export default function VideoStudioScreen({
     await persistProject(nextProject, false);
     setStep(openRendererAfter ? 'renderer' : 'overview');
   }
-
-  async function handleRendererDataChange(rendererData) {
+    async function handleRendererDataChange(rendererData) {
     if (!project || !rendererData) return;
 
     const nextProject = {
@@ -421,7 +421,8 @@ Antworte ausschließlich mit gültigem JSON:
         />
       </SafeAreaView>
     );
-}  return (
+}
+  return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.content}
@@ -512,17 +513,17 @@ Antworte ausschließlich mit gültigem JSON:
           </Text>
           <View style={styles.chipGroup}>
             {GOALS.map(item => {
-              const active = goal === item;
+              const active = goal === item.value;
               return (
                 <Pressable
-                  key={item}
-                  onPress={() => setGoal(item)}
+                  key={item.value}
+                  onPress={() => setGoal(item.value)}
                   style={[styles.chip, active && styles.chipActive]}
                 >
                   <Text
                     style={[styles.chipText, active && styles.chipTextActive]}
                   >
-                    {item}
+                    {t(item.key)}
                   </Text>
                 </Pressable>
               );
@@ -534,17 +535,17 @@ Antworte ausschließlich mit gültigem JSON:
           </Text>
           <View style={styles.chipGroup}>
             {STYLES.map(item => {
-              const active = style === item;
+              const active = style === item.value;
               return (
                 <Pressable
-                  key={item}
-                  onPress={() => setStyle(item)}
+                  key={item.value}
+                  onPress={() => setStyle(item.value)}
                   style={[styles.chip, active && styles.chipActive]}
                 >
                   <Text
                     style={[styles.chipText, active && styles.chipTextActive]}
                   >
-                    {item}
+                    {t(item.key)}
                   </Text>
                 </Pressable>
               );
@@ -724,6 +725,3 @@ const createStyles = C => StyleSheet.create({
   },
   secondaryButtonText: { color: C.text, fontSize: 14, fontWeight: '800' },
 });
-
-
-  
