@@ -178,6 +178,8 @@ function MarketingApp() {
   const [tab, setTab] = useState('home');
   const [data, setData] = useState(initial);
   const [brand, setBrand] = useState('');
+  const [brandDescription, setBrandDescription] = useState('');
+  const [editingBrandId, setEditingBrandId] = useState(null);
   const [projectBrandId, setProjectBrandId] = useState('');
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
@@ -222,9 +224,33 @@ function MarketingApp() {
     }
   }, [data, ready]);
 
-  const addBrand = () => {
+  const saveBrand = () => {
     if (!brand.trim()) {
       Alert.alert('Hinweis', 'Bitte gib einen Markennamen ein.');
+      return;
+    }
+
+    const cleanDescription =
+      brandDescription.trim() || 'Eigene Marke';
+
+    if (editingBrandId) {
+      setData(current => ({
+        ...current,
+        brands: current.brands.map(item =>
+          item.id === editingBrandId
+            ? {
+                ...item,
+                name: brand.trim(),
+                description: cleanDescription,
+              }
+            : item
+        ),
+      }));
+
+      setEditingBrandId(null);
+      setBrand('');
+      setBrandDescription('');
+      Alert.alert('Gespeichert', 'Die Änderungen an der Marke wurden gespeichert.');
       return;
     }
 
@@ -235,17 +261,70 @@ function MarketingApp() {
         {
           id: String(Date.now()),
           name: brand.trim(),
-          description: 'Eigene Marke',
+          description: cleanDescription,
         },
       ],
     }));
 
     setBrand('');
-
+    setBrandDescription('');
     Alert.alert('Gespeichert', 'Das Markenprofil wurde angelegt.');
   };
 
-  const startNewProject = () => {
+  const editBrand = item => {
+    setEditingBrandId(item.id);
+    setBrand(item.name || '');
+    setBrandDescription(item.description || '');
+  };
+
+  const cancelEditBrand = () => {
+    setEditingBrandId(null);
+    setBrand('');
+    setBrandDescription('');
+  };
+
+  const deleteBrand = item => {
+    const linkedProjects = data.projects.filter(
+      project => project.brandId === item.id
+    );
+
+    const message =
+      linkedProjects.length > 0
+        ? `Möchtest du die Marke „${item.name}“ wirklich löschen? Die ${linkedProjects.length} verknüpften Projekte bleiben erhalten und werden keiner Marke mehr zugeordnet.`
+        : `Möchtest du die Marke „${item.name}“ wirklich löschen?`;
+
+    Alert.alert('Marke löschen', message, [
+      {
+        text: 'Abbrechen',
+        style: 'cancel',
+      },
+      {
+        text: 'Löschen',
+        style: 'destructive',
+        onPress: () => {
+          setData(current => ({
+            ...current,
+            brands: current.brands.filter(
+              brandItem => brandItem.id !== item.id
+            ),
+            projects: current.projects.map(project =>
+              project.brandId === item.id
+                ? { ...project, brandId: null }
+                : project
+            ),
+          }));
+
+          if (editingBrandId === item.id) {
+            cancelEditBrand();
+          }
+          if (projectBrandId === item.id) {
+            setProjectBrandId('');
+          }
+        },
+      },
+    ]);
+  };
+    const startNewProject = () => {
     setEditingProjectId(null);
     setName('');
     setGoal('');
@@ -431,7 +510,8 @@ function MarketingApp() {
         : current
     );
   };
-    if (!ready) {
+
+  if (!ready) {
     return (
       <SafeAreaView
         edges={['top', 'bottom']}
@@ -502,8 +582,7 @@ function MarketingApp() {
         />
       </>
     );
-  }
-
+}
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
@@ -713,6 +792,7 @@ function MarketingApp() {
                 </Text>
               </Card>
             </Pressable>
+
             <Card>
               <ThemeSelector />
             </Card>
@@ -817,7 +897,6 @@ function MarketingApp() {
             )}
           </>
         )}
-
         {tab === 'brands' && (
           <>
             <Text
@@ -833,7 +912,9 @@ function MarketingApp() {
 
             <Card>
               <Text style={{ color: C.text, fontWeight: '800' }}>
-                Neue Marke hinzufügen
+                {editingBrandId
+                  ? 'Marke bearbeiten'
+                  : 'Neue Marke hinzufügen'}
               </Text>
 
               <Field
@@ -842,11 +923,29 @@ function MarketingApp() {
                 placeholder="Name deiner App oder Marke"
               />
 
-              <View style={{ marginTop: 12 }}>
+              <Field
+                value={brandDescription}
+                onChangeText={setBrandDescription}
+                placeholder="Kurze Beschreibung (optional)"
+              />
+
+              <View style={{ marginTop: 12, gap: 9 }}>
                 <Btn
-                  title="Marke speichern"
-                  onPress={addBrand}
+                  title={
+                    editingBrandId
+                      ? 'Änderungen speichern'
+                      : 'Marke speichern'
+                  }
+                  onPress={saveBrand}
                 />
+
+                {editingBrandId && (
+                  <Btn
+                    title="Bearbeitung abbrechen"
+                    secondary
+                    onPress={cancelEditBrand}
+                  />
+                )}
               </View>
             </Card>
 
@@ -875,6 +974,34 @@ function MarketingApp() {
                   >
                     {item.description}
                   </Text>
+
+                  <View style={{ marginTop: 12, gap: 9 }}>
+                    <Btn
+                      title="Marke bearbeiten"
+                      secondary
+                      onPress={() => editBrand(item)}
+                    />
+
+                    <Pressable
+                      onPress={() => deleteBrand(item)}
+                      style={{
+                        padding: 12,
+                        borderRadius: 11,
+                        borderWidth: 1,
+                        borderColor: C.danger || '#B94A48',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: C.danger || '#E06B68',
+                          fontWeight: '800',
+                        }}
+                      >
+                        Marke löschen
+                      </Text>
+                    </Pressable>
+                  </View>
 
                   <Text
                     style={{
