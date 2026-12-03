@@ -14,6 +14,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../theme/ThemeContext';
+import { useI18n } from '../i18n/I18nContext';
 import * as FileSystem from 'expo-file-system/legacy';
 
 import {
@@ -55,14 +56,14 @@ const DEFAULT_SCENE_DURATION = 7;
 const VIDEO_FORMATS = [
   {
     id: 'portrait',
-    label: '9:16 Hochformat',
-    description: 'TikTok, Instagram Reels und YouTube Shorts',
+    label: '9:16 Portrait',
+    description: 'TikTok, Instagram Reels & YouTube Shorts',
     resolution: '1080 × 1920',
   },
   {
     id: 'landscape',
-    label: '16:9 Querformat',
-    description: 'YouTube Standardvideos',
+    label: '16:9 Landscape',
+    description: 'YouTube Standard',
     resolution: '1920 × 1080',
   },
   {
@@ -76,9 +77,9 @@ const VIDEO_FORMATS = [
 function getName(uri) {
   try {
     const decoded = decodeURIComponent(uri);
-    return decoded.split('/').pop()?.split(':').pop() || 'Datei';
+    return decoded.split('/').pop()?.split(':').pop() || 'File';
   } catch {
-    return 'Datei';
+    return 'File';
   }
 }
 
@@ -243,6 +244,7 @@ export default function VideoRendererTestScreen({
   embedded = false,
 }) {
   const C = useColors();
+  const { t } = useI18n();
   const styles = createStyles(C);
 
   const initialDuration = Number(
@@ -434,7 +436,7 @@ export default function VideoRendererTestScreen({
       setFolderStack(previous => [...previous, { uri, name }]);
     } catch (error) {
       Alert.alert(
-        'Ordner konnte nicht geöffnet werden',
+        t('errorTitle'),
         error?.message || 'Bitte überprüfe den Ordnerzugriff.'
       );
     } finally {
@@ -444,7 +446,7 @@ export default function VideoRendererTestScreen({
     async function chooseRootFolder() {
     if (Platform.OS !== 'android') {
       Alert.alert(
-        'Nicht verfügbar',
+        t('noticeTitle'),
         'Der Ordnerzugriff ist derzeit für Android vorgesehen.'
       );
       return;
@@ -456,7 +458,7 @@ export default function VideoRendererTestScreen({
 
       if (!permission.granted) {
         Alert.alert(
-          'Kein Zugriff',
+          t('noticeTitle'),
           'Du hast keinen Ordner freigegeben.'
         );
         return;
@@ -482,12 +484,12 @@ export default function VideoRendererTestScreen({
       setFolderStack([
         {
           uri: permission.directoryUri,
-          name: 'Ausgewählter Hauptordner',
+          name: 'Root',
         },
       ]);
     } catch (error) {
       Alert.alert(
-        'Fehler',
+        t('errorTitle'),
         error?.message || 'Der Ordner konnte nicht ausgewählt werden.'
       );
     } finally {
@@ -527,7 +529,7 @@ export default function VideoRendererTestScreen({
       setEntries(validEntries);
     } catch (error) {
       Alert.alert(
-        'Fehler',
+        t('errorTitle'),
         error?.message || 'Ordner nicht lesbar.'
       );
     } finally {
@@ -574,8 +576,8 @@ export default function VideoRendererTestScreen({
 
     if (selectedImages.length >= 8) {
       Alert.alert(
-        'Maximal 8 Bilder',
-        'Für ein Video kannst du bis zu acht Screenshots auswählen.'
+        t('noticeTitle'),
+        'Max 8 screenshots'
       );
       return;
     }
@@ -659,8 +661,8 @@ export default function VideoRendererTestScreen({
   function validateVideoSettings() {
     if (selectedImages.length === 0) {
       Alert.alert(
-        'Keine Screenshots',
-        'Bitte wähle zuerst deine Screenshots aus.'
+        t('noticeTitle'),
+        t('overviewNoScreenshots')
       );
       return false;
     }
@@ -673,8 +675,8 @@ export default function VideoRendererTestScreen({
       seconds > 15
     ) {
       Alert.alert(
-        'Ungültige Dauer',
-        'Bitte gib eine Dauer zwischen 2 und 15 Sekunden pro Screenshot ein.'
+        t('noticeTitle'),
+        '2–15 s'
       );
       return false;
     }
@@ -685,8 +687,8 @@ export default function VideoRendererTestScreen({
 
     if (!selectedFormat) {
       Alert.alert(
-        'Ungültiges Format',
-        'Bitte wähle ein gültiges Videoformat.'
+        t('errorTitle'),
+        'Invalid format'
       );
       return false;
     }
@@ -760,7 +762,7 @@ export default function VideoRendererTestScreen({
 
       if (!permission.granted) {
         Alert.alert(
-          'Kein Zugriff',
+          t('noticeTitle'),
           'Der Banner-Hauptordner wurde nicht freigegeben.'
         );
         return;
@@ -782,8 +784,8 @@ export default function VideoRendererTestScreen({
         });
 
         Alert.alert(
-          'Banner gefunden',
-          `Passende Endkarte direkt erkannt: ${immediateMatch.name}`
+          t('savedTitle'),
+          `Banner: ${immediateMatch.name}`
         );
       } else {
         setBannerUri('');
@@ -795,13 +797,13 @@ export default function VideoRendererTestScreen({
         });
 
         Alert.alert(
-          'Banner-Ordner gespeichert',
-          'Der Ordner ist gespeichert. Sobald eine Sprache erkannt oder ein Sprachordner geöffnet ist, wird automatisch nach der passenden Bilddatei (z. B. Deutsch.jpg oder English.png) gesucht.'
+          t('savedTitle'),
+          'Der Banner-Ordner ist gespeichert.'
         );
       }
     } catch (error) {
       Alert.alert(
-        'Fehler',
+        t('errorTitle'),
         error?.message || 'Der Banner-Ordner konnte nicht ausgewählt werden.'
       );
     }
@@ -825,8 +827,8 @@ export default function VideoRendererTestScreen({
   async function analyzeScreenshotsWithAI() {
     if (selectedImages.length === 0) {
       Alert.alert(
-        'Keine Screenshots',
-        'Bitte wähle zuerst deine Screenshots aus.'
+        t('noticeTitle'),
+        t('overviewNoScreenshots')
       );
       return;
     }
@@ -912,7 +914,7 @@ export default function VideoRendererTestScreen({
         );
 
         enrichmentWarning =
-          'Die zusätzlichen Szenenbeschreibungen und Sprechtexte konnten nicht vollständig ergänzt werden. Die ursprünglichen KI-Texte bleiben erhalten.';
+          'Die zusätzlichen Szenenbeschreibungen und Sprechtexte konnten nicht vollständig ergänzt werden.';
       }
 
       setSceneTexts(finalScenes);
@@ -946,20 +948,19 @@ export default function VideoRendererTestScreen({
       setSavedPath('');
 
       Alert.alert(
-        enrichmentWarning
-          ? 'KI-Analyse teilweise abgeschlossen'
-          : 'KI-Analyse abgeschlossen',
-        `Erkannte Screenshot-Sprache: ${parsed.detectedLanguage || 'Nicht angegeben'}. ${enrichmentWarning || 'Überschriften, Untertitel, Szenenbeschreibungen und Sprechtexte wurden erstellt.'}`
+        t('savedTitle'),
+        `${parsed.detectedLanguage || ''} ${enrichmentWarning}`.trim()
       );
     } catch (error) {
       Alert.alert(
-        'KI-Analyse fehlgeschlagen',
+        t('errorTitle'),
         error?.message || 'Die Screenshots konnten nicht analysiert werden.'
       );
     } finally {
       setAnalyzingAI(false);
     }
-  }  function getVoiceoverLanguageTag() {
+  }
+    function getVoiceoverLanguageTag() {
     const languageTag = String(
       detectedScreenshotLanguage?.code || ''
     ).trim();
@@ -974,8 +975,8 @@ export default function VideoRendererTestScreen({
   function validateVoiceoverSettings() {
     if (!detectedScreenshotLanguage?.code) {
       Alert.alert(
-        'Sprachcode fehlt',
-        'Bitte analysiere die Screenshots zuerst erneut mit Gemini. Für die Sprachausgabe wird der erkannte Sprachcode benötigt.'
+        t('noticeTitle'),
+        'Bitte analysiere die Screenshots zuerst erneut mit Gemini.'
       );
       return false;
     }
@@ -984,8 +985,8 @@ export default function VideoRendererTestScreen({
 
     if (!languageTag) {
       Alert.alert(
-        'Ungültiger Sprachcode',
-        'Gemini hat keinen gültigen Sprachcode geliefert. Bitte starte die Screenshot-Analyse erneut.'
+        t('errorTitle'),
+        'Gemini hat keinen gültigen Sprachcode geliefert.'
       );
       return false;
     }
@@ -996,8 +997,8 @@ export default function VideoRendererTestScreen({
 
     if (missingVoiceText !== -1) {
       Alert.alert(
-        'Sprechtext fehlt',
-        `Für Szene ${missingVoiceText + 1} ist kein Sprechtext vorhanden. Bitte ergänze den Text oder führe die KI-Analyse erneut aus.`
+        t('noticeTitle'),
+        `${t('sceneHeading')} ${missingVoiceText + 1}: ${t('sceneVoiceLabel')}`
       );
       return false;
     }
@@ -1011,7 +1012,7 @@ export default function VideoRendererTestScreen({
 
     if (sceneTexts.length !== selectedImages.length) {
       Alert.alert(
-        'Szenentexte fehlen',
+        t('noticeTitle'),
         'Für jeden Screenshot muss ein Szenentext vorhanden sein.'
       );
       return;
@@ -1034,12 +1035,12 @@ export default function VideoRendererTestScreen({
       setOutputPath(videoPath);
 
       Alert.alert(
-        'Video erstellt',
-        'Dein Video mit animierten Szenentexten und synchronisierter Sprachaufnahme wurde erstellt.'
+        t('savedTitle'),
+        t('videoCreatedText')
       );
     } catch (error) {
       Alert.alert(
-        'Videoerstellung fehlgeschlagen',
+        t('errorTitle'),
         error?.message || 'Das Video konnte nicht erstellt werden.'
       );
     } finally {
@@ -1053,7 +1054,7 @@ export default function VideoRendererTestScreen({
 
     if (sceneTexts.length !== selectedImages.length) {
       Alert.alert(
-        'Szenentexte fehlen',
+        t('noticeTitle'),
         'Für jeden Screenshot muss ein Szenentext vorhanden sein.'
       );
       return;
@@ -1061,16 +1062,16 @@ export default function VideoRendererTestScreen({
 
     if (!bannerRootUri) {
       Alert.alert(
-        'Banner-Hauptordner fehlt',
-        'Du kannst jetzt den Banner-Hauptordner auswählen oder das Video ohne Banner erstellen.',
+        t('step2Title'),
+        t('overviewNoBanner'),
         [
-          { text: 'Abbrechen', style: 'cancel' },
+          { text: t('cancel'), style: 'cancel' },
           {
-            text: 'Ohne Banner erstellen',
+            text: t('createNoBannerBtn'),
             onPress: () => createTextAnimatedVideo(),
           },
           {
-            text: 'Ordner auswählen',
+            text: t('chooseBannerFolderBtn'),
             onPress: () => chooseBannerRootFolder(),
           },
         ]
@@ -1086,15 +1087,15 @@ export default function VideoRendererTestScreen({
         detectedScreenshotLanguage?.nativeName ||
         detectedScreenshotLanguage?.code ||
         getScreenshotLanguageFolder() ||
-        'erkannte Sprache';
+        '';
 
       Alert.alert(
-        'Keine passende Endkarte gefunden',
-        `Im Banner-Hauptordner wurde keine Bilddatei mit dem Namen "${languageLabel}" (.jpg, .jpeg, .png, .webp) gefunden. Du kannst das Video ohne Endkarte erstellen.`,
+        t('overviewNoBanner'),
+        `"${languageLabel}" (.jpg, .jpeg, .png, .webp)`,
         [
-          { text: 'Abbrechen', style: 'cancel' },
+          { text: t('cancel'), style: 'cancel' },
           {
-            text: 'Ohne Banner erstellen',
+            text: t('createNoBannerBtn'),
             onPress: () => createTextAnimatedVideo(),
           },
         ]
@@ -1120,12 +1121,12 @@ export default function VideoRendererTestScreen({
       setOutputPath(videoPath);
 
       Alert.alert(
-        'Video erstellt',
-        'Dein Video mit synchronisierter Sprachaufnahme und passender Banner-Endkarte wurde erstellt.'
+        t('savedTitle'),
+        t('videoCreatedText')
       );
     } catch (error) {
       Alert.alert(
-        'Videoerstellung fehlgeschlagen',
+        t('errorTitle'),
         error?.message || 'Das Video konnte nicht erstellt werden.'
       );
     } finally {
@@ -1151,12 +1152,12 @@ export default function VideoRendererTestScreen({
       setOutputPath(videoPath);
 
       Alert.alert(
-        'Video erstellt',
-        'Dein Video ohne Szenentexte wurde erstellt.'
+        t('savedTitle'),
+        t('videoCreatedText')
       );
     } catch (error) {
       Alert.alert(
-        'Videoerstellung fehlgeschlagen',
+        t('errorTitle'),
         error?.message || 'Das Video konnte nicht erstellt werden.'
       );
     } finally {
@@ -1167,8 +1168,8 @@ export default function VideoRendererTestScreen({
   async function createSingleImageTest() {
     if (selectedImages.length === 0) {
       Alert.alert(
-        'Kein Screenshot',
-        'Bitte wähle zuerst einen Screenshot aus.'
+        t('noticeTitle'),
+        t('overviewNoScreenshots')
       );
       return;
     }
@@ -1186,12 +1187,12 @@ export default function VideoRendererTestScreen({
       setOutputPath(videoPath);
 
       Alert.alert(
-        'Testvideo erstellt',
-        'Das Video mit dem ersten ausgewählten Screenshot wurde erstellt.'
+        t('savedTitle'),
+        t('videoCreatedText')
       );
     } catch (error) {
       Alert.alert(
-        'Fehler',
+        t('errorTitle'),
         error?.message || 'Das Testvideo konnte nicht erstellt werden.'
       );
     } finally {
@@ -1202,7 +1203,7 @@ export default function VideoRendererTestScreen({
   async function saveCreatedVideo() {
     if (!outputPath) {
       Alert.alert(
-        'Kein Video vorhanden',
+        t('noticeTitle'),
         'Erstelle zuerst ein Video.'
       );
       return;
@@ -1216,12 +1217,12 @@ export default function VideoRendererTestScreen({
       setSavedPath(result);
 
       Alert.alert(
-        'Video gespeichert',
-        'Dein Video wurde in den Android-Downloads gespeichert.'
+        t('savedTitle'),
+        t('saveDownloadsBtn')
       );
     } catch (error) {
       Alert.alert(
-        'Speichern fehlgeschlagen',
+        t('errorTitle'),
         error?.message || 'Das Video konnte nicht gespeichert werden.'
       );
     } finally {
@@ -1243,20 +1244,20 @@ export default function VideoRendererTestScreen({
             style={styles.backButton}
             onPress={onBack}
           >
-            <Text style={styles.backButtonText}>Zurück</Text>
+            <Text style={styles.backButtonText}>{t('back')}</Text>
           </TouchableOpacity>
 
           <Text style={styles.heading}>
-            Video-Renderer testen
+            {t('rendererHeading')}
           </Text>
           <Text style={styles.description}>
-            Erstelle dynamische Marketingvideos aus deinen App-Screenshots.
+            {t('rendererDesc')}
           </Text>
         </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            1. Screenshot-Sprache auswählen
+            {t('step1Title')}
           </Text>
 
           <TouchableOpacity
@@ -1265,14 +1266,14 @@ export default function VideoRendererTestScreen({
             disabled={loading || creating}
           >
             <Text style={styles.primaryButtonText}>
-              Screenshot-Hauptordner auswählen
+              {t('chooseRootFolderBtn')}
             </Text>
           </TouchableOpacity>
 
           {folderStack.length > 0 && (
             <>
               <Text style={styles.folderInfo}>
-                Ordner: {folderStack.map(item => item.name).join(' / ')}
+                {folderStack.map(item => item.name).join(' / ')}
               </Text>
 
               {folderStack.length > 1 && (
@@ -1281,15 +1282,10 @@ export default function VideoRendererTestScreen({
                   onPress={goBackFolder}
                 >
                   <Text style={styles.secondaryButtonText}>
-                    Eine Ordnerebene zurück
+                    {t('folderBackBtn')}
                   </Text>
                 </TouchableOpacity>
               )}
-
-              <Text style={styles.helperText}>
-                Öffne den Sprachordner und wähle deine Screenshots durch Antippen
-                in der gewünschten Reihenfolge aus.
-              </Text>
             </>
           )}
 
@@ -1319,7 +1315,7 @@ export default function VideoRendererTestScreen({
               >
                 <View style={styles.fileRowContent}>
                   <Text style={styles.fileIcon}>
-                    {entry.isDirectory ? 'Ordner' : 'Bild'}
+                    {entry.isDirectory ? 'DIR' : 'IMG'}
                   </Text>
                   <Text style={styles.fileName} numberOfLines={2}>
                     {entry.name}
@@ -1336,7 +1332,7 @@ export default function VideoRendererTestScreen({
           })}
 
           <Text style={styles.selectionInfo}>
-            Ausgewählt: {selectedImages.length} / 8 Screenshots
+            {t('folderSelectedCount')}: {selectedImages.length} / 8
           </Text>
 
           {selectedImages.length > 0 && (
@@ -1360,7 +1356,7 @@ export default function VideoRendererTestScreen({
               }}
             >
               <Text style={styles.secondaryButtonText}>
-                Auswahl zurücksetzen
+                {t('folderResetBtn')}
               </Text>
             </TouchableOpacity>
           )}
@@ -1368,16 +1364,7 @@ export default function VideoRendererTestScreen({
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            2. Passendes Sprachbanner
-          </Text>
-
-          <Text style={styles.helperText}>
-            Der Renderer sucht direkt im ausgewählten Banner-Hauptordner
-            nach einer Bilddatei (.jpg, .jpeg, .png, .webp), deren Dateiname
-            der von Gemini erkannten Screenshot-Sprache entspricht. Beispiel:
-            English.jpg. Falls keine Sprache erkannt wurde, wird der
-            Screenshot-Ordnername als Rückfalloption verwendet. Das Banner
-            wird als vier Sekunden lange Endkarte angehängt.
+            {t('step2Title')}
           </Text>
 
           <TouchableOpacity
@@ -1386,13 +1373,13 @@ export default function VideoRendererTestScreen({
             disabled={bannerLoading || creating}
           >
             <Text style={styles.secondaryButtonText}>
-              Banner-Hauptordner auswählen
+              {t('chooseBannerFolderBtn')}
             </Text>
           </TouchableOpacity>
 
           {bannerRootName ? (
             <Text style={styles.folderInfo}>
-              Banner-Ordner: {bannerRootName}
+              {bannerRootName}
             </Text>
           ) : null}
 
@@ -1405,20 +1392,14 @@ export default function VideoRendererTestScreen({
 
           {bannerName ? (
             <Text style={styles.successText}>
-              Passendes Banner gefunden: {bannerName}
+              {bannerName}
             </Text>
-          ) : (
-            <Text style={styles.helperText}>
-              {bannerRootUri
-                ? 'Banner-Ordner bereit. Die passende Sprachdatei wird nach der KI-Analyse oder beim Erstellen zugeordnet.'
-                : 'Noch kein Banner-Ordner ausgewählt.'}
-            </Text>
-          )}
+          ) : null}
         </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            3. Videoformat
+            {t('step3Title')}
           </Text>
 
           {VIDEO_FORMATS.map(item => (
@@ -1440,7 +1421,7 @@ export default function VideoRendererTestScreen({
               </View>
 
               {format === item.id && (
-                <Text style={styles.checkmark}>Ausgewählt</Text>
+                <Text style={styles.checkmark}>✓</Text>
               )}
             </TouchableOpacity>
           ))}
@@ -1448,13 +1429,7 @@ export default function VideoRendererTestScreen({
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            4. Szenendauer
-          </Text>
-
-          <Text style={styles.helperText}>
-            Jede Screenshot-Szene dauert standardmäßig sieben Sekunden.
-            Acht Screenshots ergeben 56 Sekunden. Mit der vier Sekunden
-            langen Banner-Endkarte beträgt die Gesamtlänge genau 60 Sekunden.
+            {t('step4Title')}
           </Text>
 
           <TextInput
@@ -1484,23 +1459,12 @@ export default function VideoRendererTestScreen({
           />
 
           <Text style={styles.durationInfo}>
-            Hauptvideo: {baseDuration} Sekunden
-          </Text>
-          <Text style={styles.durationInfo}>
-            Mit Banner-Endkarte: {totalDuration} Sekunden
+            {baseDuration} s / {totalDuration} s (+Banner)
           </Text>
         </View>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            5. KI-Szenentexte erstellen
-          </Text>
-
-          <Text style={styles.helperText}>
-            Gemini analysiert die ausgewählten Original-Screenshots,
-            erkennt deren tatsächliche Oberflächensprache und erstellt
-            passende Überschriften, Untertitel, Szenenbeschreibungen
-            und Sprechtexte in dieser Sprache. Beim Rendern wird jeder
-            Sprechtext passend zur jeweiligen Szene per Android-TTS vertont.
+            {t('step5Title')}
           </Text>
 
           <TouchableOpacity
@@ -1516,14 +1480,14 @@ export default function VideoRendererTestScreen({
               <ActivityIndicator color={C.isDark ? C.background : C.text} />
             ) : (
               <Text style={styles.primaryButtonText}>
-                Screenshots mit Gemini analysieren
+                {t('analyzeAiBtn')}
               </Text>
             )}
           </TouchableOpacity>
 
           {detectedScreenshotLanguage?.name ? (
             <Text style={styles.successText}>
-              Erkannte Sprache: {detectedScreenshotLanguage.name}
+              {detectedScreenshotLanguage.name}
               {detectedScreenshotLanguage.code
                 ? ` (${detectedScreenshotLanguage.code})`
                 : ''}
@@ -1533,11 +1497,11 @@ export default function VideoRendererTestScreen({
           {sceneTexts.map((scene, index) => (
             <View key={`scene-${index}`} style={styles.sceneCard}>
               <Text style={styles.sceneHeading}>
-                Szene {index + 1}
+                {t('sceneHeading')} {index + 1}
               </Text>
 
               <Text style={styles.fieldLabel}>
-                Überschrift
+                {t('sceneTitleLabel')}
               </Text>
               <TextInput
                 style={styles.input}
@@ -1545,12 +1509,12 @@ export default function VideoRendererTestScreen({
                 onChangeText={value =>
                   updateSceneText(index, 'title', value)
                 }
-                placeholder="Überschrift"
+                placeholder={t('sceneTitleLabel')}
                 placeholderTextColor={C.textMuted}
               />
 
               <Text style={styles.fieldLabel}>
-                Untertitel
+                {t('sceneSubtitleLabel')}
               </Text>
               <TextInput
                 style={[styles.input, styles.multilineInput]}
@@ -1558,13 +1522,13 @@ export default function VideoRendererTestScreen({
                 onChangeText={value =>
                   updateSceneText(index, 'subtitle', value)
                 }
-                placeholder="Untertitel"
+                placeholder={t('sceneSubtitleLabel')}
                 placeholderTextColor={C.textMuted}
                 multiline
               />
 
               <Text style={styles.fieldLabel}>
-                Szenenbeschreibung
+                {t('sceneDescLabel')}
               </Text>
               <TextInput
                 style={[styles.input, styles.multilineInput]}
@@ -1572,13 +1536,13 @@ export default function VideoRendererTestScreen({
                 onChangeText={value =>
                   updateSceneText(index, 'description', value)
                 }
-                placeholder="Was zeigt diese Szene? Welche Funktion oder welcher Vorteil wird vorgestellt?"
+                placeholder={t('sceneDescLabel')}
                 placeholderTextColor={C.textMuted}
                 multiline
               />
 
               <Text style={styles.fieldLabel}>
-                Sprechtext für diese Szene
+                {t('sceneVoiceLabel')}
               </Text>
               <TextInput
                 style={[styles.input, styles.multilineInput]}
@@ -1586,7 +1550,7 @@ export default function VideoRendererTestScreen({
                 onChangeText={value =>
                   updateSceneText(index, 'voiceText', value)
                 }
-                placeholder="Gesprochener Text für diese Szene"
+                placeholder={t('sceneVoiceLabel')}
                 placeholderTextColor={C.textMuted}
                 multiline
               />
@@ -1596,7 +1560,7 @@ export default function VideoRendererTestScreen({
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            6. Video erstellen
+            {t('step6Title')}
           </Text>
 
           <TouchableOpacity
@@ -1608,7 +1572,7 @@ export default function VideoRendererTestScreen({
               <ActivityIndicator color={C.isDark ? C.background : C.text} />
             ) : (
               <Text style={styles.primaryButtonText}>
-                Video mit KI-Text, Sprachaufnahme und Banner erstellen
+                {t('createWithBannerBtn')}
               </Text>
             )}
           </TouchableOpacity>
@@ -1619,7 +1583,7 @@ export default function VideoRendererTestScreen({
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Video mit KI-Text und Sprachaufnahme ohne Banner erstellen
+              {t('createNoBannerBtn')}
             </Text>
           </TouchableOpacity>
 
@@ -1629,7 +1593,7 @@ export default function VideoRendererTestScreen({
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Video ohne Szenentexte erstellen
+              {t('createWithoutTextBtn')}
             </Text>
           </TouchableOpacity>
 
@@ -1639,7 +1603,7 @@ export default function VideoRendererTestScreen({
             disabled={creating || selectedImages.length === 0}
           >
             <Text style={styles.secondaryButtonText}>
-              Einzelbild-Testvideo erstellen
+              {t('createSingleTestBtn')}
             </Text>
           </TouchableOpacity>
 
@@ -1650,8 +1614,7 @@ export default function VideoRendererTestScreen({
                 color={C.accent}
               />
               <Text style={styles.helperText}>
-                Das Video wird auf deinem Android-Gerät gerendert.
-                Bitte warte, bis der Vorgang abgeschlossen ist.
+                {t('renderingWaitText')}
               </Text>
             </View>
           )}
@@ -1659,7 +1622,7 @@ export default function VideoRendererTestScreen({
           {outputPath ? (
             <View style={styles.resultBox}>
               <Text style={styles.successText}>
-                Video wurde erstellt.
+                {t('videoCreatedText')}
               </Text>
               <Text style={styles.pathText}>
                 {outputPath}
@@ -1674,25 +1637,18 @@ export default function VideoRendererTestScreen({
                   <ActivityIndicator color={C.isDark ? C.background : C.text} />
                 ) : (
                   <Text style={styles.primaryButtonText}>
-                    Video in Android-Downloads speichern
+                    {t('saveDownloadsBtn')}
                   </Text>
                 )}
               </TouchableOpacity>
 
               {savedPath ? (
                 <Text style={styles.successText}>
-                  Gespeichert: {savedPath}
+                  {savedPath}
                 </Text>
               ) : null}
             </View>
           ) : null}
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Die Screenshots werden in ihrer ausgewählten Reihenfolge verarbeitet.
-            Die Originalbilder werden nicht verändert.
-          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1944,17 +1900,4 @@ const createStyles = C => StyleSheet.create({
     lineHeight: 17,
     marginTop: 7,
   },
-  footer: {
-    paddingHorizontal: 4,
-    paddingTop: 4,
-    paddingBottom: 20,
-  },
-  footerText: {
-    color: C.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
 });
-
-  
