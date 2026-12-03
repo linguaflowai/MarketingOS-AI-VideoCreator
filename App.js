@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   StatusBar,
   View,
@@ -27,14 +27,10 @@ import {
   useThemeMode,
 } from './src/theme/ThemeContext';
 
-const tabs = [
-  ['home', 'Übersicht', '⌂'],
-  ['brands', 'Marken', '◇'],
-  ['projects', 'Projekte', '▣'],
-  ['create', 'Erstellen', '＋'],
-  ['video', 'Video Studio', '▶'],
-  ['ai', 'KI', '⚙'],
-];
+import {
+  I18nProvider,
+  useI18n,
+} from './src/i18n/I18nContext';
 
 const initial = {
   brands: [
@@ -118,15 +114,16 @@ function Card({ children }) {
 function ThemeSelector() {
   const C = useColors();
   const { mode, setMode } = useThemeMode();
+  const { t } = useI18n();
 
   const options = [
-    ['dark', 'Dunkel'],
-    ['light', 'Hell'],
-    ['system', 'System'],
+    ['dark', t('themeDark')],
+    ['light', t('themeLight')],
+    ['system', t('themeSystem')],
   ];
 
   return (
-    <View style={{ marginTop: 12 }}>
+    <View style={{ marginTop: 4 }}>
       <Text
         style={{
           color: C.text,
@@ -134,7 +131,7 @@ function ThemeSelector() {
           marginBottom: 9,
         }}
       >
-        Erscheinungsbild
+        {t('appearanceTitle')}
       </Text>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -172,8 +169,157 @@ function ThemeSelector() {
   );
 }
 
+function LanguageSelector() {
+  const C = useColors();
+  const { languageMode, language, languages, setLocale, t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return languages;
+    return languages.filter(
+      item =>
+        item.nativeName.toLowerCase().includes(q) ||
+        item.enName.toLowerCase().includes(q) ||
+        item.code.toLowerCase().includes(q)
+    );
+  }, [languages, query]);
+
+  const currentLabel =
+    languageMode === 'system'
+      ? `${t('themeSystem')} (${language.nativeName})`
+      : `${language.nativeName} (${language.enName})`;
+
+  return (
+    <View
+      style={{
+        marginTop: 16,
+        paddingTop: 14,
+        borderTopWidth: 1,
+        borderTopColor: C.cardBorder,
+      }}
+    >
+      <Text
+        style={{
+          color: C.text,
+          fontWeight: '800',
+          marginBottom: 9,
+        }}
+      >
+        {t('appLanguageTitle')}
+      </Text>
+
+      <Pressable
+        onPress={() => setExpanded(prev => !prev)}
+        style={{
+          backgroundColor: C.background,
+          borderColor: C.accent,
+          borderWidth: 1,
+          borderRadius: 11,
+          padding: 13,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <Text style={{ color: C.text, fontWeight: '700' }}>
+          {currentLabel}
+        </Text>
+        <Text style={{ color: C.accentText, fontWeight: '800' }}>
+          {expanded ? '▲' : '▼'}
+        </Text>
+      </Pressable>
+
+      {expanded && (
+        <View style={{ marginTop: 10 }}>
+          <Field
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('appLanguageSearch')}
+          />
+
+          <View style={{ maxHeight: 230, marginTop: 8 }}>
+            <ScrollView nestedScrollEnabled>
+              <Pressable
+                onPress={() => {
+                  setLocale('system');
+                  setExpanded(false);
+                  setQuery('');
+                }}
+                style={{
+                  padding: 11,
+                  borderRadius: 9,
+                  marginBottom: 5,
+                  backgroundColor:
+                    languageMode === 'system' ? C.accentSoft : C.background,
+                  borderWidth: 1,
+                  borderColor:
+                    languageMode === 'system' ? C.accent : C.cardBorder,
+                }}
+              >
+                <Text
+                  style={{
+                    color:
+                      languageMode === 'system' ? C.accentText : C.text,
+                    fontWeight: '700',
+                  }}
+                >
+                  {t('themeSystem')} ({language.nativeName})
+                  {languageMode === 'system' ? '  ✓' : ''}
+                </Text>
+              </Pressable>
+
+              {filtered.map(item => {
+                const active = languageMode === item.code;
+                return (
+                  <Pressable
+                    key={item.code}
+                    onPress={() => {
+                      setLocale(item.code);
+                      setExpanded(false);
+                      setQuery('');
+                    }}
+                    style={{
+                      padding: 11,
+                      borderRadius: 9,
+                      marginBottom: 5,
+                      backgroundColor: active ? C.accentSoft : C.background,
+                      borderWidth: 1,
+                      borderColor: active ? C.accent : C.cardBorder,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: active ? C.accentText : C.text,
+                        fontWeight: active ? '800' : '600',
+                      }}
+                    >
+                      {item.nativeName} · {item.enName}
+                      {active ? '  ✓' : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
 function MarketingApp() {
   const C = useColors();
+  const { t } = useI18n();
+
+  const tabs = [
+    ['home', t('tabHome'), '⌂'],
+    ['brands', t('tabBrands'), '◇'],
+    ['projects', t('tabProjects'), '▣'],
+    ['create', t('tabCreate'), '＋'],
+    ['video', t('tabVideo'), '▶'],
+    ['ai', t('tabAi'), '⚙'],
+  ];
 
   const [tab, setTab] = useState('home');
   const [data, setData] = useState(initial);
@@ -226,12 +372,11 @@ function MarketingApp() {
 
   const saveBrand = () => {
     if (!brand.trim()) {
-      Alert.alert('Hinweis', 'Bitte gib einen Markennamen ein.');
+      Alert.alert(t('noticeTitle'), t('brandNamePlaceholder'));
       return;
     }
 
-    const cleanDescription =
-      brandDescription.trim() || 'Eigene Marke';
+    const cleanDescription = brandDescription.trim();
 
     if (editingBrandId) {
       setData(current => ({
@@ -250,7 +395,7 @@ function MarketingApp() {
       setEditingBrandId(null);
       setBrand('');
       setBrandDescription('');
-      Alert.alert('Gespeichert', 'Die Änderungen an der Marke wurden gespeichert.');
+      Alert.alert(t('savedTitle'), t('brandSaveChangesBtn'));
       return;
     }
 
@@ -268,7 +413,7 @@ function MarketingApp() {
 
     setBrand('');
     setBrandDescription('');
-    Alert.alert('Gespeichert', 'Das Markenprofil wurde angelegt.');
+    Alert.alert(t('savedTitle'), t('brandSaveBtn'));
   };
 
   const editBrand = item => {
@@ -284,22 +429,13 @@ function MarketingApp() {
   };
 
   const deleteBrand = item => {
-    const linkedProjects = data.projects.filter(
-      project => project.brandId === item.id
-    );
-
-    const message =
-      linkedProjects.length > 0
-        ? `Möchtest du die Marke „${item.name}“ wirklich löschen? Die ${linkedProjects.length} verknüpften Projekte bleiben erhalten und werden keiner Marke mehr zugeordnet.`
-        : `Möchtest du die Marke „${item.name}“ wirklich löschen?`;
-
-    Alert.alert('Marke löschen', message, [
+    Alert.alert(t('brandDeleteTitle'), t('brandDeleteConfirm'), [
       {
-        text: 'Abbrechen',
+        text: t('cancel'),
         style: 'cancel',
       },
       {
-        text: 'Löschen',
+        text: t('delete'),
         style: 'destructive',
         onPress: () => {
           setData(current => ({
@@ -324,7 +460,8 @@ function MarketingApp() {
       },
     ]);
   };
-    const startNewProject = () => {
+
+  const startNewProject = () => {
     setEditingProjectId(null);
     setName('');
     setGoal('');
@@ -342,7 +479,7 @@ function MarketingApp() {
 
   const addProject = () => {
     if (!name.trim()) {
-      Alert.alert('Hinweis', 'Bitte gib einen Projektnamen ein.');
+      Alert.alert(t('noticeTitle'), t('projectNamePlaceholder'));
       return;
     }
 
@@ -380,66 +517,61 @@ function MarketingApp() {
     setEditingProjectId(null);
     setTab('projects');
   };
-
-  const openProject = project => {
+    const openProject = project => {
     setSelectedProject(project);
     setTab('video');
   };
 
   const deleteProject = project => {
-    Alert.alert(
-      'Projekt löschen',
-      'Möchtest du dieses Projekt einschließlich des gespeicherten Video-Entwurfs wirklich löschen?',
-      [
-        {
-          text: 'Abbrechen',
-          style: 'cancel',
+    Alert.alert(t('projectDeleteTitle'), t('projectDeleteConfirm'), [
+      {
+        text: t('cancel'),
+        style: 'cancel',
+      },
+      {
+        text: t('delete'),
+        style: 'destructive',
+        onPress: async () => {
+          setData(current => ({
+            ...current,
+            projects: current.projects.filter(
+              item => item.id !== project.id
+            ),
+          }));
+
+          try {
+            const stored = await AsyncStorage.getItem(
+              '@marketingos_video_drafts'
+            );
+
+            const drafts = stored ? JSON.parse(stored) : [];
+
+            const remaining = Array.isArray(drafts)
+              ? drafts.filter(
+                  draft =>
+                    draft.projectId !== project.id &&
+                    draft.id !== project.id
+                )
+              : [];
+
+            await AsyncStorage.setItem(
+              '@marketingos_video_drafts',
+              JSON.stringify(remaining)
+            );
+          } catch (error) {
+            console.error(
+              '[MarketingOS] Draft deletion error:',
+              error
+            );
+          }
+
+          if (selectedProject?.id === project.id) {
+            setSelectedProject(null);
+            setTab('projects');
+          }
         },
-        {
-          text: 'Löschen',
-          style: 'destructive',
-          onPress: async () => {
-            setData(current => ({
-              ...current,
-              projects: current.projects.filter(
-                item => item.id !== project.id
-              ),
-            }));
-
-            try {
-              const stored = await AsyncStorage.getItem(
-                '@marketingos_video_drafts'
-              );
-
-              const drafts = stored ? JSON.parse(stored) : [];
-
-              const remaining = Array.isArray(drafts)
-                ? drafts.filter(
-                    draft =>
-                      draft.projectId !== project.id &&
-                      draft.id !== project.id
-                  )
-                : [];
-
-              await AsyncStorage.setItem(
-                '@marketingos_video_drafts',
-                JSON.stringify(remaining)
-              );
-            } catch (error) {
-              console.error(
-                '[MarketingOS] Draft deletion error:',
-                error
-              );
-            }
-
-            if (selectedProject?.id === project.id) {
-              setSelectedProject(null);
-              setTab('projects');
-            }
-          },
-        },
-      ]
-    );
+      },
+    ]);
   };
 
   const handleSaveVideoDraft = draft => {
@@ -528,7 +660,7 @@ function MarketingApp() {
         />
 
         <Text style={{ color: C.text }}>
-          MarketingOS AI wird geladen...
+          {t('loadingApp')}
         </Text>
       </SafeAreaView>
     );
@@ -657,7 +789,7 @@ function MarketingApp() {
                   letterSpacing: 1,
                 }}
               >
-                DEIN MARKETING-ARBEITSPLATZ
+                {t('heroEyebrow')}
               </Text>
 
               <Text
@@ -668,7 +800,7 @@ function MarketingApp() {
                   marginTop: 10,
                 }}
               >
-                Ideen. Inhalte. Videos.
+                {t('heroTitle')}
               </Text>
 
               <Text
@@ -678,13 +810,12 @@ function MarketingApp() {
                   marginTop: 8,
                 }}
               >
-                Eine zentrale native App, um deine Apps und
-                Projekte für Social Media vorzubereiten.
+                {t('heroSubtitle')}
               </Text>
 
               <View style={{ marginTop: 18 }}>
                 <Btn
-                  title="Neues Projekt anlegen"
+                  title={t('newProjectBtn')}
                   onPress={startNewProject}
                 />
               </View>
@@ -699,7 +830,7 @@ function MarketingApp() {
               <View style={{ flex: 1 }}>
                 <Card>
                   <Text style={{ color: C.textMuted }}>
-                    MARKEN
+                    {t('statBrands')}
                   </Text>
 
                   <Text
@@ -717,7 +848,7 @@ function MarketingApp() {
               <View style={{ flex: 1 }}>
                 <Card>
                   <Text style={{ color: C.textMuted }}>
-                    PROJEKTE
+                    {t('statProjects')}
                   </Text>
 
                   <Text
@@ -741,16 +872,16 @@ function MarketingApp() {
                 marginBottom: 12,
               }}
             >
-              Arbeitsbereiche
+              {t('workspacesTitle')}
             </Text>
 
             <Pressable onPress={() => setTab('brands')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
-                  01  Markenverwaltung
+                  {t('ws01Title')}
                 </Text>
                 <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Deine gespeicherten Markenprofile verwalten.
+                  {t('ws01Desc')}
                 </Text>
               </Card>
             </Pressable>
@@ -758,22 +889,22 @@ function MarketingApp() {
             <Pressable onPress={() => setTab('projects')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
-                  02  Projekt- und Markenverwaltung
+                  {t('ws02Title')}
                 </Text>
                 <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Projekte öffnen, bearbeiten oder löschen.
+                  {t('ws02Desc')}
                 </Text>
               </Card>
             </Pressable>
 
             <Card>
               <Text style={{ color: C.text, fontWeight: '700' }}>
-                03  Video-Skripte und Szenen
+                {t('ws03Title')}
               </Text>
 
               <View style={{ marginTop: 14 }}>
                 <Btn
-                  title="Video Studio öffnen"
+                  title={t('ws03Btn')}
                   onPress={() => {
                     setSelectedProject(null);
                     setTab('video');
@@ -785,16 +916,17 @@ function MarketingApp() {
             <Pressable onPress={() => setTab('renderer-test')}>
               <Card>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
-                  04  Vorschau und Bearbeitung
+                  {t('ws04Title')}
                 </Text>
                 <Text style={{ color: C.textMuted, marginTop: 6 }}>
-                  Renderer und Szenenbearbeitung öffnen.
+                  {t('ws04Desc')}
                 </Text>
               </Card>
             </Pressable>
 
             <Card>
               <ThemeSelector />
+              <LanguageSelector />
             </Card>
           </>
         )}
@@ -809,12 +941,12 @@ function MarketingApp() {
                 marginBottom: 12,
               }}
             >
-              Deine Projekte
+              {t('projectsHeading')}
             </Text>
 
             <View style={{ marginBottom: 12 }}>
               <Btn
-                title="Neues Projekt anlegen"
+                title={t('newProjectBtn')}
                 onPress={startNewProject}
               />
             </View>
@@ -822,7 +954,7 @@ function MarketingApp() {
             {data.projects.length === 0 ? (
               <Card>
                 <Text style={{ color: C.textMuted }}>
-                  Noch keine Projekte angelegt.
+                  {t('projectsEmpty')}
                 </Text>
               </Card>
             ) : (
@@ -844,7 +976,7 @@ function MarketingApp() {
                       marginTop: 6,
                     }}
                   >
-                    {project.goal || 'Keine Beschreibung'}
+                    {project.goal || t('projectGoalEmpty')}
                   </Text>
 
                   <Text
@@ -855,19 +987,19 @@ function MarketingApp() {
                       fontWeight: '700',
                     }}
                   >
-                    Marke:{' '}
+                    {t('projectBrandLabel')}:{' '}
                     {data.brands.find(
                       item => item.id === project.brandId
-                    )?.name || 'Noch keiner Marke zugeordnet'}
+                    )?.name || t('projectNoBrand')}
                   </Text>
 
                   <View style={{ marginTop: 14, gap: 9 }}>
                     <Btn
-                      title="Projekt im Video Studio öffnen"
+                      title={t('projectOpenStudioBtn')}
                       onPress={() => openProject(project)}
                     />
                     <Btn
-                      title="Projekt bearbeiten"
+                      title={t('projectEditBtn')}
                       secondary
                       onPress={() => editProject(project)}
                     />
@@ -888,7 +1020,7 @@ function MarketingApp() {
                           fontWeight: '800',
                         }}
                       >
-                        Projekt löschen
+                        {t('projectDeleteBtn')}
                       </Text>
                     </Pressable>
                   </View>
@@ -897,7 +1029,7 @@ function MarketingApp() {
             )}
           </>
         )}
-        {tab === 'brands' && (
+                   {tab === 'brands' && (
           <>
             <Text
               style={{
@@ -907,41 +1039,41 @@ function MarketingApp() {
                 marginBottom: 12,
               }}
             >
-              Markenprofile
+              {t('brandsHeading')}
             </Text>
 
             <Card>
               <Text style={{ color: C.text, fontWeight: '800' }}>
                 {editingBrandId
-                  ? 'Marke bearbeiten'
-                  : 'Neue Marke hinzufügen'}
+                  ? t('brandEditTitle')
+                  : t('brandNewTitle')}
               </Text>
 
               <Field
                 value={brand}
                 onChangeText={setBrand}
-                placeholder="Name deiner App oder Marke"
+                placeholder={t('brandNamePlaceholder')}
               />
 
               <Field
                 value={brandDescription}
                 onChangeText={setBrandDescription}
-                placeholder="Kurze Beschreibung (optional)"
+                placeholder={t('brandDescPlaceholder')}
               />
 
               <View style={{ marginTop: 12, gap: 9 }}>
                 <Btn
                   title={
                     editingBrandId
-                      ? 'Änderungen speichern'
-                      : 'Marke speichern'
+                      ? t('brandSaveChangesBtn')
+                      : t('brandSaveBtn')
                   }
                   onPress={saveBrand}
                 />
 
                 {editingBrandId && (
                   <Btn
-                    title="Bearbeitung abbrechen"
+                    title={t('brandCancelEditBtn')}
                     secondary
                     onPress={cancelEditBrand}
                   />
@@ -966,18 +1098,20 @@ function MarketingApp() {
                     {item.name}
                   </Text>
 
-                  <Text
-                    style={{
-                      color: C.textMuted,
-                      marginTop: 5,
-                    }}
-                  >
-                    {item.description}
-                  </Text>
+                  {item.description ? (
+                    <Text
+                      style={{
+                        color: C.textMuted,
+                        marginTop: 5,
+                      }}
+                    >
+                      {item.description}
+                    </Text>
+                  ) : null}
 
                   <View style={{ marginTop: 12, gap: 9 }}>
                     <Btn
-                      title="Marke bearbeiten"
+                      title={t('brandEditBtn')}
                       secondary
                       onPress={() => editBrand(item)}
                     />
@@ -998,7 +1132,7 @@ function MarketingApp() {
                           fontWeight: '800',
                         }}
                       >
-                        Marke löschen
+                        {t('brandDeleteBtn')}
                       </Text>
                     </Pressable>
                   </View>
@@ -1011,12 +1145,12 @@ function MarketingApp() {
                       marginBottom: 8,
                     }}
                   >
-                    Zugehörige Projekte ({brandProjects.length})
+                    {t('brandLinkedProjects')} ({brandProjects.length})
                   </Text>
 
                   {brandProjects.length === 0 ? (
                     <Text style={{ color: C.textMuted }}>
-                      Dieser Marke sind noch keine Projekte zugeordnet.
+                      {t('brandNoProjects')}
                     </Text>
                   ) : (
                     brandProjects.map(project => (
@@ -1042,15 +1176,15 @@ function MarketingApp() {
                             marginTop: 3,
                           }}
                         >
-                          {project.goal || 'Keine Beschreibung'}
+                          {project.goal || t('projectGoalEmpty')}
                         </Text>
                         <View style={{ marginTop: 9, gap: 8 }}>
                           <Btn
-                            title="Projekt öffnen"
+                            title={t('projectOpenStudioBtn')}
                             onPress={() => openProject(project)}
                           />
                           <Btn
-                            title="Projekt bearbeiten"
+                            title={t('projectEditBtn')}
                             secondary
                             onPress={() => editProject(project)}
                           />
@@ -1073,7 +1207,7 @@ function MarketingApp() {
                 <Text
                   style={{ color: C.text, fontWeight: '800' }}
                 >
-                  Noch keiner Marke zugeordnet
+                  {t('brandUnassignedTitle')}
                 </Text>
                 {data.projects
                   .filter(
@@ -1098,11 +1232,11 @@ function MarketingApp() {
                       </Text>
                       <View style={{ marginTop: 8, gap: 8 }}>
                         <Btn
-                          title="Projekt öffnen"
+                          title={t('projectOpenStudioBtn')}
                           onPress={() => openProject(project)}
                         />
                         <Btn
-                          title="Projekt bearbeiten"
+                          title={t('projectEditBtn')}
                           secondary
                           onPress={() => editProject(project)}
                         />
@@ -1124,19 +1258,19 @@ function MarketingApp() {
               }}
             >
               {editingProjectId
-                ? 'Projekt bearbeiten'
-                : 'Neues Projekt'}
+                ? t('projectEditHeading')
+                : t('projectCreateHeading')}
             </Text>
 
             <Card>
               <Text style={{ color: C.text, fontWeight: '800' }}>
-                Projektname
+                {t('projectNameLabel')}
               </Text>
 
               <Field
                 value={name}
                 onChangeText={setName}
-                placeholder="z. B. Linguaflow Social Media"
+                placeholder={t('projectNamePlaceholder')}
               />
 
               <Text
@@ -1146,7 +1280,7 @@ function MarketingApp() {
                   marginTop: 17,
                 }}
               >
-                Zugehörige Marke
+                {t('projectBrandAssignLabel')}
               </Text>
 
               <View style={{ marginTop: 9, gap: 8 }}>
@@ -1161,7 +1295,7 @@ function MarketingApp() {
                   }}
                 >
                   <Text style={{ color: !projectBrandId ? C.accentText : C.text }}>
-                    Keine Marke zuordnen
+                    {t('projectNoBrandOption')}
                   </Text>
                 </Pressable>
                 {data.brands.map(item => {
@@ -1193,21 +1327,21 @@ function MarketingApp() {
                   marginTop: 17,
                 }}
               >
-                Ziel / Beschreibung
+                {t('projectGoalLabel')}
               </Text>
 
               <Field
                 value={goal}
                 onChangeText={setGoal}
-                placeholder="Was möchtest du bewerben?"
+                placeholder={t('projectGoalPlaceholder')}
               />
 
               <View style={{ marginTop: 17 }}>
                 <Btn
                   title={
                     editingProjectId
-                      ? 'Änderungen speichern'
-                      : 'Projekt anlegen'
+                      ? t('brandSaveChangesBtn')
+                      : t('projectCreateBtn')
                   }
                   onPress={addProject}
                 />
@@ -1215,7 +1349,7 @@ function MarketingApp() {
                 {editingProjectId && (
                   <View style={{ marginTop: 10 }}>
                     <Btn
-                      title="Bearbeitung abbrechen"
+                      title={t('brandCancelEditBtn')}
                       secondary
                       onPress={() => {
                         setEditingProjectId(null);
@@ -1283,7 +1417,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <MarketingApp />
+        <I18nProvider>
+          <MarketingApp />
+        </I18nProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
