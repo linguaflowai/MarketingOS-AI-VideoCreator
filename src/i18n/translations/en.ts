@@ -1,5 +1,4 @@
 export const en = {
-  // Navigation & General
   tabHome: 'Overview',
   tabBrands: 'Brands',
   tabProjects: 'Projects',
@@ -16,7 +15,6 @@ export const en = {
   noticeTitle: 'Notice',
   errorTitle: 'Error',
 
-  // Home
   heroEyebrow: 'YOUR MARKETING WORKSPACE',
   heroTitle: 'Ideas. Content. Videos.',
   heroSubtitle: 'One native app to prepare your apps and projects for social media.',
@@ -39,8 +37,8 @@ export const en = {
   appLanguageTitle: 'App Language (68 Languages)',
   appLanguageSearch: 'Search language...',
 
-  // Brands
   brandsHeading: 'Brand Profiles',
+  defaultBrandDesc: 'Language Learning App',
   brandNewTitle: 'Add New Brand',
   brandEditTitle: 'Edit Brand',
   brandNamePlaceholder: 'Name of your app or brand',
@@ -56,7 +54,6 @@ export const en = {
   brandNoProjects: 'No projects are linked to this brand yet.',
   brandUnassignedTitle: 'Not Assigned to Any Brand',
 
-  // Projects
   projectsHeading: 'Your Projects',
   projectsEmpty: 'No projects created yet.',
   projectGoalEmpty: 'No description',
@@ -77,7 +74,6 @@ export const en = {
   projectGoalPlaceholder: 'What do you want to promote?',
   projectCreateBtn: 'Create Project',
 
-  // Video Studio & Overview
   studioHeading: 'Video Studio',
   studioSubtitle: 'Edit project details. All scenes, screenshots, and TikTok content stay linked to the project.',
   studioProductLabel: 'App or Product',
@@ -88,7 +84,15 @@ export const en = {
   studioCustomLangLabel: 'Other Video Language (optional)',
   studioCustomLangPlaceholder: 'e.g. 日本語 or Turkish',
   studioGoalLabel: 'Marketing Goal',
+  goalDownloads: 'App Downloads',
+  goalLaunch: 'Product Launch',
+  goalExplain: 'Explain Feature',
+  goalReach: 'Reach & Community',
   studioStyleLabel: 'Video Style',
+  styleModern: 'Modern & dynamic',
+  styleClear: 'Clear & informative',
+  styleEmotional: 'Emotional & approachable',
+  styleShort: 'Short & direct (TikTok/Reels)',
   studioStartBtn: 'Create Project & Open Video Renderer',
   studioApplyBtn: 'Apply Changes',
   tiktokFooterTitle: 'TikTok Post',
@@ -102,6 +106,7 @@ export const en = {
   saveDraftBtn: 'Save Draft',
   draftSavedMsg: 'Project draft saved.',
   overviewHeading: 'Project Overview',
+  overviewParamsTitle: 'Video Parameters',
   overviewBackBtn: 'Back to Projects',
   overviewOpenRendererBtn: 'Open Video Renderer',
   overviewEditBtn: 'Edit Project Details',
@@ -111,19 +116,29 @@ export const en = {
   overviewBannerTitle: 'End Card / Banner',
   overviewNoBanner: 'No banner assigned.',
 
-  // Video Renderer
   rendererHeading: 'Test Video Renderer',
   rendererDesc: 'Create dynamic marketing videos from your app screenshots.',
   step1Title: '1. Select Screenshot Language',
+  step1Helper: 'Open the language folder and tap your screenshots in the desired order.',
   chooseRootFolderBtn: 'Select Screenshot Root Folder',
   folderBackBtn: 'Go up one folder level',
   folderSelectedCount: 'Selected',
   folderResetBtn: 'Reset selection',
   step2Title: '2. Matching Language Banner',
+  step2Helper: 'Select the banner root folder. The matching 4-second end card is automatically matched to the detected screenshot language.',
   chooseBannerFolderBtn: 'Select Banner Root Folder',
+  bannerFolderSelected: 'Banner root folder selected',
   step3Title: '3. Video Format',
+  formatPortraitLabel: '9:16 Portrait',
+  formatPortraitDesc: 'TikTok, Instagram Reels & YouTube Shorts',
+  formatLandscapeLabel: '16:9 Landscape',
+  formatLandscapeDesc: 'YouTube Standard',
+  formatFeedLabel: '4:5 Feed',
+  formatFeedDesc: 'Instagram Feed',
   step4Title: '4. Scene Duration',
+  step4Helper: 'Default: 7 seconds per screenshot. 8 screenshots + 4-second banner equal 60 seconds total.',
   step5Title: '5. Create AI Scene Texts',
+  step5Helper: 'Gemini detects the screenshot language and writes matching titles, subtitles, and Android TTS voiceover scripts.',
   analyzeAiBtn: 'Analyze Screenshots with Gemini',
   sceneHeading: 'Scene',
   sceneTitleLabel: 'Title',
@@ -139,11 +154,14 @@ export const en = {
   videoCreatedText: 'Video created.',
   saveDownloadsBtn: 'Save Video to Android Downloads',
 
-  // AI Settings
   aiHeading: 'AI Settings',
   aiTitle: 'Connect AI Provider',
   aiDesc: 'Connect your own AI account to MarketingOS AI. You use your personal API key.',
   aiSelectProvider: 'Select Provider',
+  aiBadgePrimary: 'Primary',
+  aiBadgeFallback: 'Backup',
+  aiGeminiDesc: 'Recommended primary provider for text, scenes, and screenshot analysis',
+  aiGroqDesc: 'Free backup provider for fast text and idea drafts',
   aiApiKeySection: 'API Key',
   aiApiKeyLabel: 'Personal API Key',
   aiApiKeyPlaceholder: 'Enter API key',
