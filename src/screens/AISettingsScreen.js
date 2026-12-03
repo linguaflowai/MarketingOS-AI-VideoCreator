@@ -376,7 +376,8 @@ export default function AISettingsScreen({ onBack }) {
       </ScrollView>
     </SafeAreaView>
   );
-  const createStyles = C => StyleSheet.create({
+                  }
+                  const createStyles = C => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: C.background,
@@ -593,5 +594,4 @@ export default function AISettingsScreen({ onBack }) {
     lineHeight: 20,
   },
 });
-   }
-                  
+                                          
