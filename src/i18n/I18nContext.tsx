@@ -1,50 +1,37 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { APP_LANGUAGES, AppLanguage } from './languages';
+import {
+  translatorLanguages,
+  TranslatorLanguage,
+  findLanguage,
+  detectDeviceLanguageCode,
+} from './languages';
 import { TRANSLATIONS, TranslationDict } from './translations';
 
 const STORAGE_KEY = 'marketingos_app_language_v1';
 
-function getDeviceLocaleCode(): string {
-  try {
-    const raw =
-      Platform.OS === 'ios'
-        ? NativeModules.SettingsManager?.settings?.AppleLocale ||
-          NativeModules.SettingsManager?.settings?.AppleLanguages?.[0]
-        : NativeModules.I18nManager?.localeIdentifier;
-
-    if (typeof raw === 'string' && raw.trim()) {
-      const normalized = raw.replace('_', '-');
-      if (TRANSLATIONS[normalized]) return normalized;
-      const base = normalized.split('-')[0];
-      if (TRANSLATIONS[base]) return base;
-    }
-  } catch {}
-  return 'en';
-}
-
 function resolveDictionary(code: string): TranslationDict {
-  if (TRANSLATIONS[code]) return TRANSLATIONS[code];
-  const base = code.split('-')[0];
+  const normalized = String(code || '').trim().toLowerCase();
+  if (TRANSLATIONS[normalized]) return TRANSLATIONS[normalized];
+  const base = normalized.split(/[-_]/)[0];
   if (TRANSLATIONS[base]) return TRANSLATIONS[base];
   return TRANSLATIONS.en;
 }
 
 interface I18nContextValue {
   languageMode: string;
-  language: AppLanguage;
-  languages: AppLanguage[];
+  language: TranslatorLanguage;
+  languages: TranslatorLanguage[];
   setLocale: (code: string) => Promise<void>;
   t: (key: keyof TranslationDict) => string;
 }
 
-const DEFAULT_LANG = APP_LANGUAGES.find((l) => l.code === 'de') || APP_LANGUAGES[0];
+const DEFAULT_LANG = findLanguage('de');
 
 const I18nContext = createContext<I18nContextValue>({
   languageMode: 'system',
   language: DEFAULT_LANG,
-  languages: APP_LANGUAGES,
+  languages: translatorLanguages,
   setLocale: async () => {},
   t: (key) => TRANSLATIONS.de[key] || String(key),
 });
@@ -61,17 +48,12 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resolvedCode = useMemo(() => {
-    if (languageMode === 'system') return getDeviceLocaleCode();
+    if (languageMode === 'system') return detectDeviceLanguageCode();
     return languageMode;
   }, [languageMode]);
 
   const language = useMemo(() => {
-    return (
-      APP_LANGUAGES.find((item) => item.code === resolvedCode) ||
-      APP_LANGUAGES.find((item) => item.code === resolvedCode.split('-')[0]) ||
-      APP_LANGUAGES.find((item) => item.code === 'en') ||
-      APP_LANGUAGES[0]
-    );
+    return findLanguage(resolvedCode);
   }, [resolvedCode]);
 
   const setLocale = async (code: string) => {
@@ -91,7 +73,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         languageMode,
         language,
-        languages: APP_LANGUAGES,
+        languages: translatorLanguages,
         setLocale,
         t,
       }}
