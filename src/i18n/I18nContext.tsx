@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
@@ -45,14 +46,16 @@ const ALL_TRANSLATIONS: Record<string, Record<string, string>> = {
 
 type I18nContextValue = {
   locale: string;
+  languageMode: 'system' | string;
   language: TranslatorLanguage;
   languages: TranslatorLanguage[];
-  setLocale: (code: string) => void;
+  setLocale: (code: 'system' | string) => void;
   t: (key: TranslationKey) => string;
 };
 
 const I18nContext = createContext<I18nContextValue>({
   locale: 'de',
+  languageMode: 'system',
   language: translatorLanguages[0],
   languages: translatorLanguages,
   setLocale: () => {},
@@ -64,39 +67,59 @@ export function I18nProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [locale, setLocaleState] = useState<string>(() =>
+  const [languageMode, setLanguageMode] = useState<'system' | string>('system');
+  const [systemLocale, setSystemLocale] = useState<string>(() =>
     detectDeviceLanguageCode()
   );
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((stored) => {
-        if (stored) {
-          setLocaleState(findLanguage(stored).code);
+        if (stored && stored !== 'system') {
+          setLanguageMode(findLanguage(stored).code);
         }
       })
       .catch(() => {});
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        setSystemLocale(detectDeviceLanguageCode());
+      }
+    });
+
+    return () => subscription.remove();
   }, []);
 
-  const setLocale = (code: string) => {
+  const setLocale = (code: 'system' | string) => {
+    if (code === 'system') {
+      setLanguageMode('system');
+      setSystemLocale(detectDeviceLanguageCode());
+      AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+      return;
+    }
+
     const valid = findLanguage(code).code;
-    setLocaleState(valid);
+    setLanguageMode(valid);
     AsyncStorage.setItem(STORAGE_KEY, valid).catch(() => {});
   };
 
+  const activeLocale =
+    languageMode === 'system' ? systemLocale : languageMode;
+
   const value = useMemo<I18nContextValue>(() => {
-    const language = findLanguage(locale);
+    const language = findLanguage(activeLocale);
     const activeDict = ALL_TRANSLATIONS[language.code] || en;
 
     return {
       locale: language.code,
+      languageMode,
       language,
       languages: translatorLanguages,
       setLocale,
       t: (key: TranslationKey) =>
         activeDict[key] || en[key] || de[key] || String(key),
     };
-  }, [locale]);
+  }, [activeLocale, languageMode]);
 
   return (
     <I18nContext.Provider value={value}>
