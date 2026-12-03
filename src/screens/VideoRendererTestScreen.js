@@ -56,20 +56,20 @@ const DEFAULT_SCENE_DURATION = 7;
 const VIDEO_FORMATS = [
   {
     id: 'portrait',
-    label: '9:16 Portrait',
-    description: 'TikTok, Instagram Reels & YouTube Shorts',
+    labelKey: 'formatPortraitLabel',
+    descKey: 'formatPortraitDesc',
     resolution: '1080 × 1920',
   },
   {
     id: 'landscape',
-    label: '16:9 Landscape',
-    description: 'YouTube Standard',
+    labelKey: 'formatLandscapeLabel',
+    descKey: 'formatLandscapeDesc',
     resolution: '1920 × 1080',
   },
   {
     id: 'feed',
-    label: '4:5 Feed',
-    description: 'Instagram Feed',
+    labelKey: 'formatFeedLabel',
+    descKey: 'formatFeedDesc',
     resolution: '1080 × 1350',
   },
 ];
@@ -111,7 +111,6 @@ function createEmptySceneText(index, sceneDuration = DEFAULT_SCENE_DURATION) {
     label: `Szene ${index + 1}`,
   };
 }
-
 function parseGeminiSceneResponse(
   responseText,
   expectedCount,
@@ -276,7 +275,7 @@ export default function VideoRendererTestScreen({
     initialProject?.bannerRootUri || ''
   );
   const [bannerRootName, setBannerRootName] = useState(
-    initialProject?.bannerRootUri ? 'Banner-Hauptordner ausgewählt' : ''
+    initialProject?.bannerRootUri ? t('bannerFolderSelected') : ''
   );
   const [bannerUri, setBannerUri] = useState(
     initialProject?.bannerUri || ''
@@ -335,7 +334,7 @@ export default function VideoRendererTestScreen({
 
     setBannerRootUri(initialProject.bannerRootUri || '');
     setBannerRootName(
-      initialProject.bannerRootUri ? 'Banner-Hauptordner ausgewählt' : ''
+      initialProject.bannerRootUri ? t('bannerFolderSelected') : ''
     );
     setBannerUri(initialProject.bannerUri || '');
     setBannerName(initialProject.bannerName || '');
@@ -416,8 +415,7 @@ export default function VideoRendererTestScreen({
         return a.name.localeCompare(b.name);
       });
   }
-
-  async function loadFolder(uri, name) {
+    async function loadFolder(uri, name) {
     setLoading(true);
     setEntries([]);
     setSelectedImages([]);
@@ -443,7 +441,8 @@ export default function VideoRendererTestScreen({
       setLoading(false);
     }
   }
-    async function chooseRootFolder() {
+
+  async function chooseRootFolder() {
     if (Platform.OS !== 'android') {
       Alert.alert(
         t('noticeTitle'),
@@ -770,7 +769,7 @@ export default function VideoRendererTestScreen({
 
       const rootUri = permission.directoryUri;
       setBannerRootUri(rootUri);
-      setBannerRootName('Banner-Hauptordner ausgewählt');
+      setBannerRootName(t('bannerFolderSelected'));
 
       const immediateMatch = await findMatchingBanner(rootUri);
 
@@ -798,7 +797,7 @@ export default function VideoRendererTestScreen({
 
         Alert.alert(
           t('savedTitle'),
-          'Der Banner-Ordner ist gespeichert.'
+          t('bannerFolderSelected')
         );
       }
     } catch (error) {
@@ -1259,6 +1258,9 @@ export default function VideoRendererTestScreen({
           <Text style={styles.sectionTitle}>
             {t('step1Title')}
           </Text>
+          <Text style={styles.helperText}>
+            {t('step1Helper')}
+          </Text>
 
           <TouchableOpacity
             style={styles.primaryButton}
@@ -1366,6 +1368,9 @@ export default function VideoRendererTestScreen({
           <Text style={styles.sectionTitle}>
             {t('step2Title')}
           </Text>
+          <Text style={styles.helperText}>
+            {t('step2Helper')}
+          </Text>
 
           <TouchableOpacity
             style={styles.secondaryButton}
@@ -1413,10 +1418,10 @@ export default function VideoRendererTestScreen({
             >
               <View style={styles.optionTextContainer}>
                 <Text style={styles.optionTitle}>
-                  {item.label}
+                  {t(item.labelKey)}
                 </Text>
                 <Text style={styles.optionDescription}>
-                  {item.description} · {item.resolution}
+                  {t(item.descKey)} · {item.resolution}
                 </Text>
               </View>
 
@@ -1430,6 +1435,9 @@ export default function VideoRendererTestScreen({
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {t('step4Title')}
+          </Text>
+          <Text style={styles.helperText}>
+            {t('step4Helper')}
           </Text>
 
           <TextInput
@@ -1465,6 +1473,9 @@ export default function VideoRendererTestScreen({
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {t('step5Title')}
+          </Text>
+          <Text style={styles.helperText}>
+            {t('step5Helper')}
           </Text>
 
           <TouchableOpacity
