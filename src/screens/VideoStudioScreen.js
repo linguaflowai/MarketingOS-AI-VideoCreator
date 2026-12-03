@@ -1,1005 +1,735 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
 import { useColors } from '../theme/ThemeContext';
-import { generateText } from '../services/ai/aiClients';
+import { useI18n } from '../i18n/I18nContext';
 import VideoRendererTestScreen from './VideoRendererTestScreen';
 import VideoProjectOverview from './VideoProjectOverview';
+import { generateText } from '../services/ai/aiClients';
 
-const LANGUAGES = [
-  'Deutsch', 'English', 'Español', 'Français', 'Italiano',
-  'Português', 'Nederlands', 'Polski', 'Türkçe', 'Русский',
-  'Українська', 'العربية', 'हिन्दी', '日本語', '한국어',
-  '中文', 'ไทย', 'Tiếng Việt', 'Bahasa Indonesia',
+const DRAFTS_STORAGE_KEY = '@marketingos_video_drafts';
+
+const PRESET_LANGUAGES = [
+  'Deutsch',
+  'English',
+  'Español',
+  'Français',
+  'Italiano',
+  'Português',
 ];
 
 const GOALS = [
-  'App vorstellen',
-  'Produkt bewerben',
-  'Funktionen erklären',
-  'Downloads steigern',
-  'Markenbekanntheit erhöhen',
+  'App-Downloads',
+  'Produkt-Launch',
+  'Funktion erklären',
+  'Reichweite & Community',
 ];
 
 const STYLES = [
-  'Cinematic + Social Media + 3D Produktwerbung',
-  'Modern und dynamisch',
-  'Elegant und hochwertig',
-  'Emotional und erzählerisch',
+  'Modern & dynamisch',
+  'Klar & informativ',
+  'Emotional & nahbar',
+  'Kurz & direkt (TikTok/Reels)',
 ];
 
-function createId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+function createProjectId() {
+  return `video_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function getDetectedVideoLanguage(detectedLanguage, fallback) {
-  if (!detectedLanguage) {
-    return fallback;
+function hydrateProject(initialProject) {
+  if (!initialProject) return null;
+
+  const source = initialProject.videoDraft || initialProject;
+  const projectId = String(
+    initialProject.id || source.projectId || source.id || createProjectId()
+  );
+
+  return {
+    id: projectId,
+    projectId,
+    title:
+      source.title ||
+      initialProject.name ||
+      'Marketing-Video',
+    product:
+      source.product ||
+      initialProject.name ||
+      '',
+    audience: source.audience || '',
+    language: source.language || 'Deutsch',
+    detectedLanguage: source.detectedLanguage || null,
+    goal: source.goal || initialProject.goal || GOALS[0],
+    style: source.style || STYLES[0],
+    videoFormat: source.videoFormat || 'portrait',
+    durationPerScene: Number(source.durationPerScene || 7),
+    totalDuration: Number(source.totalDuration || 0),
+    screenshotUris: Array.isArray(source.screenshotUris)
+      ? source.screenshotUris
+      : [],
+    screenshotNames: Array.isArray(source.screenshotNames)
+      ? source.screenshotNames
+      : [],
+    scenes: Array.isArray(source.scenes) ? source.scenes : [],
+    bannerRootUri: source.bannerRootUri || '',
+    bannerUri: source.bannerUri || '',
+    bannerName: source.bannerName || '',
+    tiktokDescription: source.tiktokDescription || '',
+    tiktokHashtags: Array.isArray(source.tiktokHashtags)
+      ? source.tiktokHashtags
+      : [],
+    brandId: initialProject.brandId || source.brandId || null,
+    updatedAt: source.updatedAt || new Date().toISOString(),
+  };
+}
+
+function parseTiktokResponse(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+
+  if (firstBrace === -1 || lastBrace <= firstBrace) {
+    throw new Error('Die KI-Antwort enthielt kein gültiges JSON.');
   }
 
-  return (
-    detectedLanguage.nativeName ||
-    detectedLanguage.name ||
-    detectedLanguage.code ||
-    fallback
-  );
-}
+  const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+  const description = String(parsed?.description || '').trim();
+  const hashtags = Array.isArray(parsed?.hashtags)
+    ? parsed.hashtags
+        .map(tag => String(tag || '').trim())
+        .filter(Boolean)
+        .map(tag => (tag.startsWith('#') ? tag : `#${tag.replace(/\s+/g, '')}`))
+    : [];
 
-function resolveInitialLanguageState(requestedLanguage) {
-  const clean = String(requestedLanguage || '').trim();
-  if (!clean) {
-    return { baseLanguage: 'Deutsch', custom: '' };
+  if (!description) {
+    throw new Error('Die KI hat keine TikTok-Beschreibung erzeugt.');
   }
-  if (LANGUAGES.includes(clean)) {
-    return { baseLanguage: clean, custom: '' };
-  }
-  return { baseLanguage: '', custom: clean };
-}
 
-function Field({
-  styles,
-  placeholderColor,
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  multiline,
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, multiline && styles.multiline]}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={placeholderColor}
-        multiline={Boolean(multiline)}
-        textAlignVertical={multiline ? 'top' : 'center'}
-      />
-    </View>
-  );
-}
-
-function ChoiceList({
-  styles,
-  label,
-  values,
-  selected,
-  onSelect,
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.choices}>
-        {values.map(value => (
-          <TouchableOpacity
-            key={value}
-            style={[
-              styles.choice,
-              selected === value && styles.choiceSelected,
-            ]}
-            onPress={() => onSelect(value)}
-          >
-            <Text
-              style={[
-                styles.choiceText,
-                selected === value && styles.choiceTextSelected,
-              ]}
-            >
-              {value}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </View>
-  );
+  return { description, hashtags };
 }
 
 export default function VideoStudioScreen({
+  initialProject = null,
   onBack,
   onSave,
-  initialProject = null,
 }) {
   const C = useColors();
+  const { t } = useI18n();
   const styles = createStyles(C);
 
-  const existingDraft = initialProject?.videoDraft || initialProject || null;
-  const initialLangState = resolveInitialLanguageState(
-    existingDraft?.requestedLanguage
-  );
+  const initialHydrated = hydrateProject(initialProject);
+  const hasExistingProject = Boolean(initialHydrated);
 
-  const [stage, setStage] = useState(
-    initialProject ? 'overview' : 'project'
+  const [step, setStep] = useState(
+    hasExistingProject ? 'overview' : 'details'
   );
+  const [project, setProject] = useState(initialHydrated);
 
-  const [title, setTitle] = useState(
-    existingDraft?.title || initialProject?.name || ''
+  const [product, setProduct] = useState(initialHydrated?.product || '');
+  const [audience, setAudience] = useState(initialHydrated?.audience || '');
+  const [language, setLanguage] = useState(
+    initialHydrated?.language &&
+      PRESET_LANGUAGES.includes(initialHydrated.language)
+      ? initialHydrated.language
+      : 'Deutsch'
   );
-  const [product, setProduct] = useState(
-    existingDraft?.product || existingDraft?.productName || ''
-  );
-  const [audience, setAudience] = useState(
-    existingDraft?.audience || existingDraft?.targetAudience || ''
-  );
-  const [language, setLanguage] = useState(initialLangState.baseLanguage);
   const [customLanguage, setCustomLanguage] = useState(
-    initialLangState.custom
+    initialHydrated?.language &&
+      !PRESET_LANGUAGES.includes(initialHydrated.language)
+      ? initialHydrated.language
+      : ''
   );
-  const [goal, setGoal] = useState(
-    existingDraft?.goal || GOALS[0]
-  );
-  const [style, setStyle] = useState(
-    existingDraft?.style || STYLES[0]
-  );
-
-  const [projectId, setProjectId] = useState(
-    String(initialProject?.id || createId())
-  );
-
-  const [postingText, setPostingText] = useState(
-    existingDraft?.posting?.description || ''
-  );
-  const [hashtags, setHashtags] = useState(
-    existingDraft?.posting?.hashtags || ''
-  );
-  const [generatingPosting, setGeneratingPosting] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const [rendererData, setRendererData] = useState({
-    detectedLanguage: existingDraft?.detectedLanguage || null,
-    scenes: Array.isArray(existingDraft?.scenes)
-      ? existingDraft.scenes
-      : [],
-    screenshotUris: Array.isArray(existingDraft?.screenshotUris)
-      ? existingDraft.screenshotUris
-      : [],
-    screenshotNames: Array.isArray(existingDraft?.screenshotNames)
-      ? existingDraft.screenshotNames
-      : [],
-    durationPerScene: Number(existingDraft?.durationPerScene) || 7,
-    videoFormat: existingDraft?.format || 'portrait',
-    bannerRootUri: existingDraft?.bannerRootUri || '',
-    bannerUri: existingDraft?.bannerUri || '',
-    bannerName: existingDraft?.bannerName || '',
-    totalDuration: Number(existingDraft?.totalDuration) || 0,
-  });
+  const [goal, setGoal] = useState(initialHydrated?.goal || GOALS[0]);
+  const [style, setStyle] = useState(initialHydrated?.style || STYLES[0]);
+  const [tiktokLoading, setTiktokLoading] = useState(false);
 
   useEffect(() => {
-    if (!initialProject) {
-      setProjectId(createId());
-      setTitle('');
-      setProduct('');
-      setAudience('');
-      setLanguage('Deutsch');
+    const next = hydrateProject(initialProject);
+    if (!next) return;
+
+    setProject(next);
+    setProduct(next.product || '');
+    setAudience(next.audience || '');
+    setGoal(next.goal || GOALS[0]);
+    setStyle(next.style || STYLES[0]);
+
+    if (PRESET_LANGUAGES.includes(next.language)) {
+      setLanguage(next.language);
       setCustomLanguage('');
-      setGoal(GOALS[0]);
-      setStyle(STYLES[0]);
-      setPostingText('');
-      setHashtags('');
-      setRendererData({
-        detectedLanguage: null,
-        scenes: [],
-        screenshotUris: [],
-        screenshotNames: [],
-        durationPerScene: 7,
-        videoFormat: 'portrait',
-        bannerRootUri: '',
-        bannerUri: '',
-        bannerName: '',
-        totalDuration: 0,
-      });
-      setStage('project');
-      return;
+    } else if (next.language) {
+      setCustomLanguage(next.language);
     }
 
-    const draft = initialProject.videoDraft || initialProject;
-    const langState = resolveInitialLanguageState(draft.requestedLanguage);
-
-    setProjectId(String(initialProject.id || draft.id || createId()));
-    setTitle(draft.title || initialProject.name || '');
-    setProduct(draft.product || draft.productName || '');
-    setAudience(draft.audience || draft.targetAudience || '');
-    setLanguage(langState.baseLanguage);
-    setCustomLanguage(langState.custom);
-    setGoal(draft.goal || initialProject.goal || GOALS[0]);
-    setStyle(draft.style || STYLES[0]);
-    setPostingText(draft.posting?.description || '');
-    setHashtags(draft.posting?.hashtags || '');
-
-    setRendererData({
-      detectedLanguage: draft.detectedLanguage || null,
-      scenes: Array.isArray(draft.scenes) ? draft.scenes : [],
-      screenshotUris: Array.isArray(draft.screenshotUris)
-        ? draft.screenshotUris
-        : [],
-      screenshotNames: Array.isArray(draft.screenshotNames)
-        ? draft.screenshotNames
-        : [],
-      durationPerScene: Number(draft.durationPerScene) || 7,
-      videoFormat: draft.format || 'portrait',
-      bannerRootUri: draft.bannerRootUri || '',
-      bannerUri: draft.bannerUri || '',
-      bannerName: draft.bannerName || '',
-      totalDuration: Number(draft.totalDuration) || 0,
-    });
-
-    setStage('overview');
+    setStep('overview');
   }, [initialProject?.id]);
-    const selectedLanguage = customLanguage.trim() || language || 'Deutsch';
 
-  const detectedVideoLanguage = getDetectedVideoLanguage(
-    rendererData.detectedLanguage,
-    selectedLanguage
-  );
-
-  function createProjectBrief() {
-    return {
-      projectId,
-      title: title.trim(),
-      productName: product.trim(),
-      targetAudience: audience.trim(),
-      marketingGoal: goal,
-      visualStyle: style,
-      requestedLanguage: selectedLanguage,
+  async function persistProject(nextProject, showAlert = false) {
+    const payload = {
+      ...nextProject,
+      updatedAt: new Date().toISOString(),
     };
-  }
 
-  function handleProjectDataChange(data) {
-    if (!data || typeof data !== 'object') {
-      return;
-    }
-
-    setRendererData(previous => ({
-      ...previous,
-      ...data,
-      scenes: Array.isArray(data.scenes)
-        ? data.scenes
-        : previous.scenes,
-      screenshotUris: Array.isArray(data.screenshotUris)
-        ? data.screenshotUris
-        : previous.screenshotUris,
-      screenshotNames: Array.isArray(data.screenshotNames)
-        ? data.screenshotNames
-        : previous.screenshotNames,
-    }));
-
-    // Vorhandener TikTok-Text und Hashtags bleiben beim Aktualisieren
-    // der Szenen und der erkannten Sprache erhalten.
-  }
-
-  function startRenderer() {
-    if (!title.trim()) {
-      Alert.alert(
-        'Projektname fehlt',
-        'Bitte gib deinem Videoprojekt einen Namen.'
-      );
-      return;
-    }
-
-    if (!product.trim()) {
-      Alert.alert(
-        'Produkt fehlt',
-        'Bitte beschreibe kurz, welche App oder welches Produkt beworben wird.'
-      );
-      return;
-    }
-
-    if (initialProject) {
-      setStage('overview');
-    } else {
-      setStage('renderer');
-    }
-  }
-
-  async function generateTikTokPosting() {
-    if (generatingPosting) return;
-
-    setGeneratingPosting(true);
+    setProject(payload);
 
     try {
-      const sceneContext = rendererData.scenes
-        .map((scene, index) => {
-          return [
-            `Szene ${index + 1}:`,
-            `Überschrift: ${scene.title || ''}`,
-            `Untertitel: ${scene.subtitle || ''}`,
-            `Beschreibung: ${scene.description || ''}`,
-            `Sprechtext: ${scene.voiceText || ''}`,
-          ].join('\n');
-        })
-        .join('\n\n');
+      const stored = await AsyncStorage.getItem(DRAFTS_STORAGE_KEY);
+      const list = stored ? JSON.parse(stored) : [];
+      const filtered = Array.isArray(list)
+        ? list.filter(item => item.id !== payload.id)
+        : [];
 
+      await AsyncStorage.setItem(
+        DRAFTS_STORAGE_KEY,
+        JSON.stringify([payload, ...filtered])
+      );
+    } catch (error) {
+      console.error('[VideoStudio] Draft save error:', error);
+    }
+
+    if (typeof onSave === 'function') {
+      onSave(payload);
+    }
+
+    if (showAlert) {
+      Alert.alert(t('savedTitle'), t('draftSavedMsg'));
+    }
+
+    return payload;
+  }
+    async function handleSaveDetails(openRendererAfter) {
+    if (!product.trim()) {
+      Alert.alert(t('noticeTitle'), t('studioProductPlaceholder'));
+      return;
+    }
+
+    const chosenLanguage = customLanguage.trim() || language;
+    const baseId = project?.id || createProjectId();
+
+    const nextProject = {
+      ...(project || {}),
+      id: baseId,
+      projectId: baseId,
+      title: product.trim(),
+      product: product.trim(),
+      audience: audience.trim(),
+      language: chosenLanguage,
+      goal,
+      style,
+      videoFormat: project?.videoFormat || 'portrait',
+      durationPerScene: Number(project?.durationPerScene || 7),
+      screenshotUris: Array.isArray(project?.screenshotUris)
+        ? project.screenshotUris
+        : [],
+      screenshotNames: Array.isArray(project?.screenshotNames)
+        ? project.screenshotNames
+        : [],
+      scenes: Array.isArray(project?.scenes) ? project.scenes : [],
+      bannerRootUri: project?.bannerRootUri || '',
+      bannerUri: project?.bannerUri || '',
+      bannerName: project?.bannerName || '',
+      tiktokDescription: project?.tiktokDescription || '',
+      tiktokHashtags: Array.isArray(project?.tiktokHashtags)
+        ? project.tiktokHashtags
+        : [],
+      brandId: project?.brandId || initialProject?.brandId || null,
+    };
+
+    await persistProject(nextProject, false);
+    setStep(openRendererAfter ? 'renderer' : 'overview');
+  }
+
+  async function handleRendererDataChange(rendererData) {
+    if (!project || !rendererData) return;
+
+    const nextProject = {
+      ...project,
+      detectedLanguage:
+        rendererData.detectedLanguage !== undefined
+          ? rendererData.detectedLanguage
+          : project.detectedLanguage,
+      scenes: Array.isArray(rendererData.scenes)
+        ? rendererData.scenes
+        : project.scenes,
+      screenshotUris: Array.isArray(rendererData.screenshotUris)
+        ? rendererData.screenshotUris
+        : project.screenshotUris,
+      screenshotNames: Array.isArray(rendererData.screenshotNames)
+        ? rendererData.screenshotNames
+        : project.screenshotNames,
+      durationPerScene: Number(
+        rendererData.durationPerScene || project.durationPerScene || 7
+      ),
+      videoFormat: rendererData.videoFormat || project.videoFormat,
+      bannerRootUri:
+        rendererData.bannerRootUri !== undefined
+          ? rendererData.bannerRootUri
+          : project.bannerRootUri,
+      bannerUri:
+        rendererData.bannerUri !== undefined
+          ? rendererData.bannerUri
+          : project.bannerUri,
+      bannerName:
+        rendererData.bannerName !== undefined
+          ? rendererData.bannerName
+          : project.bannerName,
+      totalDuration: Number(
+        rendererData.totalDuration ?? project.totalDuration ?? 0
+      ),
+    };
+
+    await persistProject(nextProject, false);
+  }
+
+  async function handleGenerateTiktok(targetProject = project) {
+    if (!targetProject) return;
+
+    const targetLang =
+      targetProject.detectedLanguage?.nativeName ||
+      targetProject.detectedLanguage?.name ||
+      targetProject.detectedLanguage?.code ||
+      targetProject.language ||
+      'Deutsch';
+
+    const sceneSummary = (targetProject.scenes || [])
+      .map(
+        (scene, idx) =>
+          `Szene ${idx + 1}: ${scene.title || ''} – ${scene.subtitle || ''} (${scene.voiceText || scene.description || ''})`
+      )
+      .join('\n');
+
+    setTiktokLoading(true);
+
+    try {
       const result = await generateText({
-        kind: 'script',
-        temperature: 0.7,
-        maxOutputTokens: 1200,
+        kind: 'marketing',
+        temperature: 0.65,
+        maxOutputTokens: 900,
+        systemPrompt:
+          'Du bist ein erfahrener TikTok-Marketing-Texter. Antworte ausschließlich mit gültigem JSON ohne Markdown.',
         messages: [
           {
-            role: 'system',
-            content:
-              'Du bist ein professioneller Social-Media-Marketingtexter. ' +
-              'Erstelle einen sofort verwendbaren TikTok-Beitrag. ' +
-              'Die gesamte Beschreibung und alle Hashtags müssen in der ausdrücklich angegebenen Videosprache geschrieben sein. ' +
-              'Verwende keine Sprache des Geräts, sofern sie nicht der Videosprache entspricht. ' +
-              'Markennamen und etablierte internationale Hashtags dürfen unverändert bleiben. ' +
-              'Nutze die gelieferten Szeneninformationen als Grundlage. ' +
-              'Erfinde keine Funktionen, Eigenschaften oder Produktversprechen. ' +
-              'Antworte ausschließlich als JSON: ' +
-              '{"description":"Beitragstext","hashtags":["#Beispiel1","#Beispiel2"]}.',
-          },
-          {
             role: 'user',
-            content:
-              `Videosprache: ${detectedVideoLanguage}\n` +
-              `Projekt: ${title.trim()}\n` +
-              `Produkt/App: ${product.trim()}\n` +
-              `Zielgruppe: ${audience.trim() || 'Allgemeine Zielgruppe'}\n` +
-              `Marketingziel: ${goal}\n` +
-              `Videostil: ${style}\n\n` +
-              `Szeneninhalte:\n${sceneContext || 'Noch keine Szenendaten vorhanden.'}\n\n` +
-              'Schreibe eine natürliche, aufmerksamkeitsstarke TikTok-Beschreibung ' +
-              'mit einer passenden Handlungsaufforderung und 5 bis 10 relevanten Hashtags. ' +
-              'Die Sprache muss der erkannten Screenshot-Sprache entsprechen. ' +
-              'Keine unbelegten Produktversprechen.',
+            content: `
+Erstelle eine überzeugende TikTok-Videobeschreibung und passende Hashtags.
+
+SPRACHE (VERBINDLICH):
+- Schreibe den gesamten Beitrag und alle Hashtags in dieser Sprache: ${targetLang}
+
+PROJEKTDATEN:
+- Produkt / App: ${targetProject.product || targetProject.title}
+- Zielgruppe: ${targetProject.audience || 'Allgemein'}
+- Marketingziel: ${targetProject.goal || 'App-Downloads'}
+- Videostil: ${targetProject.style || 'Modern & dynamisch'}
+
+SZENENINHALT:
+${sceneSummary || 'App-Vorstellung mit Screenshots'}
+
+REGELN:
+- Kurzer, starker Einstieg (Hook), klarer Nutzen, Call-to-Action am Ende.
+- 5 bis 8 relevante Hashtags.
+- Keine Erklärungen außerhalb des JSON.
+
+Antworte ausschließlich mit gültigem JSON:
+{
+  "description": "TikTok caption text",
+  "hashtags": ["#tag1", "#tag2"]
+}
+`.trim(),
           },
         ],
       });
 
-      const cleaned = result.text
-        .replace(/```json/gi, '')
-        .replace(/```/g, '')
-        .trim();
-
-      const first = cleaned.indexOf('{');
-      const last = cleaned.lastIndexOf('}');
-
-      if (first < 0 || last <= first) {
-        throw new Error(
-          'Die KI hat kein gültiges Beitragsformat geliefert.'
-        );
-      }
-
-      const parsed = JSON.parse(cleaned.slice(first, last + 1));
-
-      if (typeof parsed.description !== 'string') {
-        throw new Error('Die Beitragsbeschreibung fehlt.');
-      }
-
-      setPostingText(parsed.description.trim());
-      setHashtags(
-        Array.isArray(parsed.hashtags)
-          ? parsed.hashtags
-              .filter(item => typeof item === 'string')
-              .join(' ')
-          : ''
-      );
-    } catch (error) {
-      Alert.alert(
-        'Beitrag konnte nicht erstellt werden',
-        error?.message || 'Bitte überprüfe deine KI-Einstellungen.'
-      );
-    } finally {
-      setGeneratingPosting(false);
-    }
-  }
-
-  async function saveDraft() {
-    if (!title.trim()) {
-      Alert.alert(
-        'Projektname fehlt',
-        'Bitte gib deinem Videoprojekt einen Namen.'
-      );
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      const draft = {
-        id: projectId,
-        projectId,
-        title: title.trim(),
-        platform: 'TikTok',
-        format: rendererData.videoFormat || 'portrait',
-        script: '',
-        scenes: rendererData.scenes || [],
-        product: product.trim(),
-        audience: audience.trim(),
-        language: detectedVideoLanguage,
-        requestedLanguage: selectedLanguage,
-        detectedLanguage: rendererData.detectedLanguage,
-        screenshotUris: rendererData.screenshotUris || [],
-        screenshotNames: rendererData.screenshotNames || [],
-        durationPerScene: rendererData.durationPerScene || 7,
-        bannerRootUri: rendererData.bannerRootUri || '',
-        bannerUri: rendererData.bannerUri || '',
-        bannerName: rendererData.bannerName || '',
-        totalDuration: rendererData.totalDuration || 0,
-        goal,
-        style,
-        projectBrief: createProjectBrief(),
-        posting: {
-          platform: 'TikTok',
-          language: detectedVideoLanguage,
-          description: postingText,
-          hashtags: hashtags.trim(),
-        },
-        updatedAt: new Date().toISOString(),
+      const parsed = parseTiktokResponse(result?.text);
+      const updated = {
+        ...targetProject,
+        tiktokDescription: parsed.description,
+        tiktokHashtags: parsed.hashtags,
       };
 
-      if (typeof onSave === 'function') {
-        onSave(draft);
-      }
-
-      Alert.alert(
-        'Gespeichert',
-        'Dein Videoprojekt mit Szenen, Screenshot-Daten und TikTok-Beitrag wurde im ausgewählten Projekt gespeichert.'
-      );
+      await persistProject(updated, false);
     } catch (error) {
       Alert.alert(
-        'Speichern fehlgeschlagen',
-        error?.message || 'Das Projekt konnte nicht gespeichert werden.'
+        t('errorTitle'),
+        error?.message || 'TikTok-Beitrag konnte nicht erstellt werden.'
       );
     } finally {
-      setSaving(false);
+      setTiktokLoading(false);
     }
   }
 
-  async function sharePosting() {
-    const content = [postingText.trim(), hashtags.trim()]
+  async function handleShareTiktok(targetProject = project) {
+    if (!targetProject?.tiktokDescription) return;
+
+    const tags = Array.isArray(targetProject.tiktokHashtags)
+      ? targetProject.tiktokHashtags.join(' ')
+      : '';
+    const fullText = [targetProject.tiktokDescription, tags]
       .filter(Boolean)
       .join('\n\n');
 
-    if (!content) {
-      Alert.alert(
-        'Kein Beitrag vorhanden',
-        'Erstelle zuerst deine TikTok-Beschreibung.'
-      );
-      return;
+    try {
+      await Clipboard.setStringAsync(fullText);
+    } catch {
+      // Zwischenablage optional
     }
 
     try {
-      await Share.share({ message: content });
-    } catch (error) {
-      Alert.alert(
-        'Teilen fehlgeschlagen',
-        error?.message || 'Der Beitrag konnte nicht geteilt werden.'
-      );
+      await Share.share({ message: fullText });
+    } catch {
+      Alert.alert(t('savedTitle'), t('tiktokCopied'));
     }
   }
-    if (stage === 'overview') {
-    const overviewProject = {
-      ...(initialProject || {}),
-      id: projectId,
-      name: title.trim(),
-      goal,
-      videoDraft: {
-        id: projectId,
-        projectId,
-        title: title.trim(),
-        product: product.trim(),
-        audience: audience.trim(),
-        requestedLanguage: selectedLanguage,
-        detectedLanguage: rendererData.detectedLanguage,
-        scenes: rendererData.scenes,
-        screenshotUris: rendererData.screenshotUris,
-        screenshotNames: rendererData.screenshotNames,
-        durationPerScene: rendererData.durationPerScene,
-        format: rendererData.videoFormat,
-        bannerRootUri: rendererData.bannerRootUri,
-        bannerUri: rendererData.bannerUri,
-        bannerName: rendererData.bannerName,
-        totalDuration: rendererData.totalDuration,
-        goal,
-        style,
-        posting: {
-          platform: 'TikTok',
-          language: detectedVideoLanguage,
-          description: postingText,
-          hashtags: hashtags.trim(),
-        },
-      },
-    };
 
+  if (step === 'renderer' && project) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <VideoRendererTestScreen
+        initialProject={project}
+        projectBrief={{
+          product: project.product,
+          audience: project.audience,
+          language: project.language,
+          goal: project.goal,
+          style: project.style,
+        }}
+        onProjectDataChange={handleRendererDataChange}
+        onBack={() => setStep('overview')}
+      />
+    );
+  }
+
+  if (step === 'overview' && project) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <VideoProjectOverview
-          project={overviewProject}
-          videoData={rendererData}
-          postingText={postingText}
-          hashtags={hashtags}
-          detectedVideoLanguage={detectedVideoLanguage}
-          saving={saving}
+          project={project}
           onBack={onBack}
-          onContinue={() => setStage('renderer')}
-          onEdit={() => setStage('project')}
-          onSave={saveDraft}
+          onEditDetails={() => setStep('details')}
+          onOpenRenderer={() => setStep('renderer')}
+          onSaveProject={() => persistProject(project, true)}
+          onGenerateTiktok={() => handleGenerateTiktok(project)}
+          onShareTiktok={() => handleShareTiktok(project)}
+          tiktokLoading={tiktokLoading}
         />
       </SafeAreaView>
     );
-  }
-
-  if (stage === 'renderer') {
-    return (
-      <SafeAreaView
-        style={styles.safeArea}
-        edges={['bottom']}
+}  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.rendererContainer}>
-          <VideoRendererTestScreen
-            embedded
-            onBack={() => setStage('overview')}
-            onProjectDataChange={handleProjectDataChange}
-            projectBrief={createProjectBrief()}
-            initialProject={{
-              id: projectId,
-              title: title.trim(),
-              product: product.trim(),
-              audience: audience.trim(),
-              requestedLanguage: selectedLanguage,
-              detectedLanguage: rendererData.detectedLanguage,
-              scenes: rendererData.scenes,
-              screenshotUris: rendererData.screenshotUris,
-              screenshotNames: rendererData.screenshotNames,
-              durationPerScene: rendererData.durationPerScene,
-              videoFormat: rendererData.videoFormat,
-              bannerRootUri: rendererData.bannerRootUri,
-              bannerUri: rendererData.bannerUri,
-              bannerName: rendererData.bannerName,
-              totalDuration: rendererData.totalDuration,
-            }}
-          />
-        </View>
-
-        <ScrollView
-          style={styles.projectFooter}
-          contentContainerStyle={styles.projectFooterContent}
-          keyboardShouldPersistTaps="handled"
-          nestedScrollEnabled
-          showsVerticalScrollIndicator
-        >
-          <Text style={styles.footerTitle}>TikTok-Beitrag</Text>
-
-          <Text style={styles.footerHint}>
-            Videosprache: {detectedVideoLanguage}.
-            {rendererData.scenes.length > 0
-              ? ` ${rendererData.scenes.length} Szenen wurden übernommen.`
-              : ' Erstelle zuerst die Szenenanalyse.'}
-          </Text>
-
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={generateTikTokPosting}
-            disabled={
-              generatingPosting ||
-              rendererData.scenes.length === 0
-            }
-          >
-            <Text style={styles.primaryButtonText}>
-              {generatingPosting
-                ? 'Beitrag wird erstellt ...'
-                : 'TikTok-Beschreibung und Hashtags erstellen'}
-            </Text>
-          </TouchableOpacity>
-
-          {postingText ? (
-            <>
-              <Field
-                styles={styles}
-                placeholderColor={C.textMuted}
-                label="Beitragsbeschreibung"
-                value={postingText}
-                onChangeText={setPostingText}
-                multiline
-              />
-
-              <Field
-                styles={styles}
-                placeholderColor={C.textMuted}
-                label="Hashtags"
-                value={hashtags}
-                onChangeText={setHashtags}
-                multiline
-              />
-
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={sharePosting}
-              >
-                <Text style={styles.secondaryButtonText}>
-                  Beitrag teilen oder kopieren
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : null}
-
-          <TouchableOpacity
-            style={styles.saveButton}
-            onPress={saveDraft}
-            disabled={saving}
-          >
-            <Text style={styles.saveButtonText}>
-              {saving ? 'Wird gespeichert ...' : 'Entwurf speichern'}
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.header}>
-            <TouchableOpacity
+        <View style={styles.header}>
+          {typeof onBack === 'function' && (
+            <Pressable
               onPress={() => {
-                if (initialProject) {
-                  setStage('overview');
+                if (project) {
+                  setStep('overview');
                 } else {
-                  onBack?.();
+                  onBack();
                 }
               }}
               style={styles.backButton}
             >
-              <Text style={styles.backText}>Zurück</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.heading}>Video Studio</Text>
-
-            <Text style={styles.subtitle}>
-              Bearbeite die Projektdetails. Alle Szenen, Screenshots
-              und TikTok-Inhalte bleiben dem ausgewählten Projekt
-              zugeordnet.
-            </Text>
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              {initialProject ? 'Projekt bearbeiten' : 'Neues Videoprojekt'}
-            </Text>
-
-            <Field
-              styles={styles}
-              placeholderColor={C.textMuted}
-              label="Projektname"
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Zum Beispiel: Linguaflow Produktvideo"
-            />
-
-            <Field
-              styles={styles}
-              placeholderColor={C.textMuted}
-              label="App oder Produkt"
-              value={product}
-              onChangeText={setProduct}
-              placeholder="Was soll im Video beworben werden?"
-              multiline
-            />
-
-            <Field
-              styles={styles}
-              placeholderColor={C.textMuted}
-              label="Zielgruppe"
-              value={audience}
-              onChangeText={setAudience}
-              placeholder="Für wen ist das Produkt gedacht?"
-              multiline
-            />
-
-            <ChoiceList
-              styles={styles}
-              label="Videosprache"
-              values={LANGUAGES}
-              selected={language}
-              onSelect={value => {
-                setLanguage(value);
-                setCustomLanguage('');
-              }}
-            />
-
-            <Field
-              styles={styles}
-              placeholderColor={C.textMuted}
-              label="Andere Videosprache (optional)"
-              value={customLanguage}
-              onChangeText={value => {
-                setCustomLanguage(value);
-                if (value.trim()) {
-                  setLanguage('');
-                }
-              }}
-              placeholder="Weitere Sprache eingeben"
-            />
-
-            <ChoiceList
-              styles={styles}
-              label="Marketingziel"
-              values={GOALS}
-              selected={goal}
-              onSelect={setGoal}
-            />
-
-            <ChoiceList
-              styles={styles}
-              label="Videostil"
-              values={STYLES}
-              selected={style}
-              onSelect={setStyle}
-            />
-
-            <View style={styles.infoBox}>
-              <Text style={styles.infoTitle}>
-                Videoeinstellungen
+              <Text style={styles.backText}>
+                {project ? t('overviewHeading') : t('back')}
               </Text>
+            </Pressable>
+          )}
 
-              <Text style={styles.infoText}>
-                Hochformat 9:16 · bis zu 8 Screenshots · manuelle
-                Reihenfolge · Originalbilder bleiben unverändert ·
-                passende Sprach-Endkarte · 7 Sekunden pro Screenshot.
-              </Text>
-            </View>
+          <Text style={styles.eyebrow}>{t('studioHeading').toUpperCase()}</Text>
+          <Text style={styles.title}>{t('studioHeading')}</Text>
+          <Text style={styles.subtitle}>{t('studioSubtitle')}</Text>
+        </View>
 
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={startRenderer}
-            >
-              <Text style={styles.primaryButtonText}>
-                {initialProject
-                  ? 'Änderungen übernehmen'
-                  : 'Projekt erstellen und Video-Renderer öffnen'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.card}>
+          <Text style={styles.label}>{t('studioProductLabel')}</Text>
+          <TextInput
+            value={product}
+            onChangeText={setProduct}
+            placeholder={t('studioProductPlaceholder')}
+            placeholderTextColor={C.textMuted}
+            style={styles.input}
+          />
 
-          <Text style={styles.footer}>
-            MarketingOS AI · Video Creator
+          <Text style={[styles.label, { marginTop: 14 }]}>
+            {t('studioAudienceLabel')}
           </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          <TextInput
+            value={audience}
+            onChangeText={setAudience}
+            placeholder={t('studioAudiencePlaceholder')}
+            placeholderTextColor={C.textMuted}
+            style={styles.input}
+          />
+
+          <Text style={[styles.label, { marginTop: 14 }]}>
+            {t('studioLangLabel')}
+          </Text>
+          <View style={styles.chipGroup}>
+            {PRESET_LANGUAGES.map(item => {
+              const active = !customLanguage.trim() && language === item;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => {
+                    setLanguage(item);
+                    setCustomLanguage('');
+                  }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.label, { marginTop: 12 }]}>
+            {t('studioCustomLangLabel')}
+          </Text>
+          <TextInput
+            value={customLanguage}
+            onChangeText={setCustomLanguage}
+            placeholder={t('studioCustomLangPlaceholder')}
+            placeholderTextColor={C.textMuted}
+            style={styles.input}
+          />
+
+          <Text style={[styles.label, { marginTop: 14 }]}>
+            {t('studioGoalLabel')}
+          </Text>
+          <View style={styles.chipGroup}>
+            {GOALS.map(item => {
+              const active = goal === item;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => setGoal(item)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.label, { marginTop: 14 }]}>
+            {t('studioStyleLabel')}
+          </Text>
+          <View style={styles.chipGroup}>
+            {STYLES.map(item => {
+              const active = style === item;
+              return (
+                <Pressable
+                  key={item}
+                  onPress={() => setStyle(item)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {project ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>{t('tiktokFooterTitle')}</Text>
+            <Text style={styles.subtitle}>{t('tiktokFooterDesc')}</Text>
+
+            {project.tiktokDescription ? (
+              <View style={styles.tiktokPreview}>
+                <Text style={styles.tiktokText}>
+                  {project.tiktokDescription}
+                </Text>
+                {Array.isArray(project.tiktokHashtags) &&
+                project.tiktokHashtags.length > 0 ? (
+                  <Text style={styles.tiktokTags}>
+                    {project.tiktokHashtags.join(' ')}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={{ marginTop: 12, gap: 9 }}>
+              <Pressable
+                onPress={() => handleGenerateTiktok(project)}
+                disabled={tiktokLoading}
+                style={[
+                  styles.secondaryButton,
+                  tiktokLoading && { opacity: 0.6 },
+                ]}
+              >
+                {tiktokLoading ? (
+                  <ActivityIndicator color={C.accentText} />
+                ) : (
+                  <Text style={styles.secondaryButtonText}>
+                    {project.tiktokDescription
+                      ? t('tiktokRegenerateBtn')
+                      : t('tiktokGenerateBtn')}
+                  </Text>
+                )}
+              </Pressable>
+
+              {project.tiktokDescription ? (
+                <Pressable
+                  onPress={() => handleShareTiktok(project)}
+                  style={styles.secondaryButton}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {t('tiktokShareBtn')}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.actions}>
+          <Pressable
+            onPress={() => handleSaveDetails(true)}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryButtonText}>
+              {project ? t('overviewOpenRendererBtn') : t('studioStartBtn')}
+            </Text>
+          </Pressable>
+
+          {project ? (
+            <>
+              <Pressable
+                onPress={() => handleSaveDetails(false)}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  {t('studioApplyBtn')}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => persistProject(project, true)}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  {t('saveDraftBtn')}
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
-function createStyles(C) {
-  return StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: C.background,
-    },
-    container: {
-      flex: 1,
-      backgroundColor: C.background,
-    },
-    content: {
-      padding: 16,
-      paddingBottom: 35,
-    },
-    header: {
-      marginBottom: 18,
-    },
-    backButton: {
-      alignSelf: 'flex-start',
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderRadius: 9,
-      backgroundColor: C.card,
-      marginBottom: 12,
-    },
-    backText: {
-      color: C.accentText,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    heading: {
-      color: C.text,
-      fontSize: 25,
-      fontWeight: '800',
-    },
-    subtitle: {
-      color: C.textMuted,
-      fontSize: 13,
-      lineHeight: 20,
-      marginTop: 6,
-    },
-    card: {
-      backgroundColor: C.card,
-      borderColor: C.cardBorder,
-      borderWidth: 1,
-      borderRadius: 15,
-      padding: 15,
-    },
-    sectionTitle: {
-      color: C.text,
-      fontSize: 18,
-      fontWeight: '800',
-      marginBottom: 14,
-    },
-    field: {
-      marginBottom: 15,
-    },
-    label: {
-      color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '700',
-      marginBottom: 7,
-    },
-    input: {
-      minHeight: 46,
-      borderWidth: 1,
-      borderColor: C.cardBorder,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-      color: C.text,
-      backgroundColor: C.background,
-      fontSize: 14,
-    },
-    multiline: {
-      minHeight: 78,
-      textAlignVertical: 'top',
-    },
-    choices: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 7,
-    },
-    choice: {
-      borderWidth: 1,
-      borderColor: C.cardBorder,
-      backgroundColor: C.background,
-      borderRadius: 9,
-      paddingVertical: 9,
-      paddingHorizontal: 11,
-    },
-    choiceSelected: {
-      borderColor: C.accent,
-      backgroundColor: C.accentSoft,
-    },
-    choiceText: {
-      color: C.textMuted,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    choiceTextSelected: {
-      color: C.accentText,
-      fontWeight: '800',
-    },
-    infoBox: {
-      backgroundColor: C.accentSoft,
-      borderRadius: 11,
-      padding: 13,
-      marginTop: 2,
-      marginBottom: 14,
-    },
-    infoTitle: {
-      color: C.accentText,
-      fontWeight: '800',
-      fontSize: 13,
-      marginBottom: 5,
-    },
-    infoText: {
-      color: C.text,
-      fontSize: 12,
-      lineHeight: 19,
-    },
-    primaryButton: {
-      minHeight: 48,
-      borderRadius: 11,
-      backgroundColor: C.accent,
-      padding: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 8,
-    },
-    primaryButtonText: {
-      color: C.isDark ? C.background : C.text,
-      fontSize: 13,
-      fontWeight: '800',
-      textAlign: 'center',
-    },
-    secondaryButton: {
-      minHeight: 45,
-      borderWidth: 1,
-      borderColor: C.accent,
-      backgroundColor: C.accentSoft,
-      borderRadius: 10,
-      padding: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 10,
-    },
-    secondaryButtonText: {
-      color: C.accentText,
-      fontSize: 13,
-      fontWeight: '700',
-    },
-    rendererContainer: {
-      flex: 1,
-      minHeight: 0,
-    },
-    projectFooter: {
-      height: '30%',
-      flexGrow: 0,
-      flexShrink: 0,
-      backgroundColor: C.background,
-      borderTopWidth: 1,
-      borderTopColor: C.cardBorder,
-    },
-    projectFooterContent: {
-      paddingHorizontal: 15,
-      paddingTop: 12,
-      paddingBottom: 24,
-    },
-    footerTitle: {
-      color: C.text,
-      fontSize: 16,
-      fontWeight: '800',
-    },
-    footerHint: {
-      color: C.textMuted,
-      fontSize: 12,
-      lineHeight: 18,
-      marginTop: 4,
-    },
-    saveButton: {
-      minHeight: 49,
-      backgroundColor: C.accent,
-      borderRadius: 11,
-      padding: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 12,
-    },
-    saveButtonText: {
-      color: C.isDark ? C.background : C.text,
-      fontSize: 14,
-      fontWeight: '800',
-    },
-    footer: {
-      color: C.textMuted,
-      fontSize: 11,
-      textAlign: 'center',
-      marginTop: 22,
-    },
-  });
-}
+
+const createStyles = C => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.background },
+  content: { padding: 18, paddingBottom: 40 },
+  header: { marginBottom: 18 },
+  backButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  backText: { color: C.accentText, fontWeight: '700', fontSize: 13 },
+  eyebrow: { color: C.accentText, fontSize: 11, fontWeight: '800', letterSpacing: 1.8 },
+  title: { color: C.text, fontSize: 26, fontWeight: '900', marginTop: 6 },
+  subtitle: { color: C.textMuted, fontSize: 14, lineHeight: 20, marginTop: 6 },
+  card: {
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+  },
+  sectionTitle: { color: C.text, fontSize: 16, fontWeight: '800' },
+  label: { color: C.textMuted, fontSize: 13, fontWeight: '700', marginBottom: 7 },
+  input: {
+    backgroundColor: C.background,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: C.text,
+    fontSize: 14,
+  },
+  chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    backgroundColor: C.background,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  chipActive: { borderColor: C.accent, backgroundColor: C.accentSoft },
+  chipText: { color: C.textMuted, fontSize: 12, fontWeight: '700' },
+  chipTextActive: { color: C.accentText },
+  tiktokPreview: {
+    backgroundColor: C.background,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+  },
+  tiktokText: { color: C.text, fontSize: 13, lineHeight: 19 },
+  tiktokTags: { color: C.accentText, fontSize: 13, fontWeight: '700', marginTop: 8 },
+  actions: { gap: 10 },
+  primaryButton: {
+    backgroundColor: C.accent,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+  },
+  primaryButtonText: {
+    color: C.isDark ? C.background : C.text,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  secondaryButton: {
+    backgroundColor: C.card,
+    borderColor: C.cardBorder,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  secondaryButtonText: { color: C.text, fontSize: 14, fontWeight: '800' },
+});
+
