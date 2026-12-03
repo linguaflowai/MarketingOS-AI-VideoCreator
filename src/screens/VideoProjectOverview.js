@@ -11,9 +11,29 @@ import {
 import { useColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
-function formatLanguageLabel(detectedLanguage, fallbackLanguage) {
+const GOAL_KEY_MAP = {
+  'App-Downloads': 'goalDownloads',
+  'Produkt-Launch': 'goalLaunch',
+  'Funktion erklären': 'goalExplain',
+  'Reichweite & Community': 'goalReach',
+};
+
+const STYLE_KEY_MAP = {
+  'Modern & dynamisch': 'styleModern',
+  'Klar & informativ': 'styleClear',
+  'Emotional & nahbar': 'styleEmotional',
+  'Kurz & direkt (TikTok/Reels)': 'styleShort',
+};
+
+const FORMAT_KEY_MAP = {
+  portrait: 'formatPortraitLabel',
+  landscape: 'formatLandscapeLabel',
+  feed: 'formatFeedLabel',
+};
+
+function formatLanguageLabel(detectedLanguage, fallbackLanguage, missingLabel) {
   if (!detectedLanguage) {
-    return fallbackLanguage || 'Nicht erkannt';
+    return fallbackLanguage || missingLabel;
   }
 
   const parts = [
@@ -58,6 +78,10 @@ export default function VideoProjectOverview({
   const totalDuration =
     screenshots.length * durationPerScene + (hasBanner ? 4 : 0);
 
+  const formatKey = FORMAT_KEY_MAP[project.videoFormat || 'portrait'];
+  const goalKey = GOAL_KEY_MAP[project.goal];
+  const styleKey = STYLE_KEY_MAP[project.style];
+
   return (
     <ScrollView
       style={styles.container}
@@ -72,21 +96,22 @@ export default function VideoProjectOverview({
         )}
 
         <Text style={styles.eyebrow}>{t('overviewHeading').toUpperCase()}</Text>
-        <Text style={styles.title}>{project.title || 'Marketing-Video'}</Text>
+        <Text style={styles.title}>{project.title || t('studioHeading')}</Text>
         <Text style={styles.subtitle}>
           {project.product || t('projectGoalEmpty')}
         </Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Video-Parameter</Text>
+        <Text style={styles.sectionTitle}>{t('overviewParamsTitle')}</Text>
 
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>{t('studioLangLabel')}</Text>
           <Text style={styles.metaValue}>
             {formatLanguageLabel(
               project.detectedLanguage,
-              project.language
+              project.language,
+              t('aiMissingBadge')
             )}
           </Text>
         </View>
@@ -94,7 +119,7 @@ export default function VideoProjectOverview({
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>{t('step3Title')}</Text>
           <Text style={styles.metaValue}>
-            {project.videoFormat || 'portrait'}
+            {formatKey ? t(formatKey) : project.videoFormat || '9:16'}
           </Text>
         </View>
 
@@ -115,18 +140,21 @@ export default function VideoProjectOverview({
         {project.goal ? (
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>{t('studioGoalLabel')}</Text>
-            <Text style={styles.metaValue}>{project.goal}</Text>
+            <Text style={styles.metaValue}>
+              {goalKey ? t(goalKey) : project.goal}
+            </Text>
           </View>
         ) : null}
 
         {project.style ? (
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>{t('studioStyleLabel')}</Text>
-            <Text style={styles.metaValue}>{project.style}</Text>
+            <Text style={styles.metaValue}>
+              {styleKey ? t(styleKey) : project.style}
+            </Text>
           </View>
         ) : null}
       </View>
-
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
           {t('overviewScreenshotsTitle')} ({screenshots.length})
@@ -197,7 +225,7 @@ export default function VideoProjectOverview({
         <Text style={styles.metaValue}>
           {project.bannerName ||
             (project.bannerRootUri
-              ? 'Banner-Hauptordner verknüpft'
+              ? t('bannerFolderSelected')
               : t('overviewNoBanner'))}
         </Text>
       </View>
@@ -300,7 +328,7 @@ export default function VideoProjectOverview({
     </ScrollView>
   );
           }
-          const createStyles = C => StyleSheet.create({
+       const createStyles = C => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: C.background,
