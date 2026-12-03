@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -27,8 +28,7 @@ import {
 
 // Rechtstexte (GitHub Pages, Repository linguaflow-recht, Ordner marketingos-ai):
 // deutsche Seiten bei deutscher Systemsprache, sonst die englischen.
-const LEGAL_BASE =
-  'https://github.io';
+const LEGAL_BASE = 'https://linguaflowai.github.io/linguaflow-recht/marketingos-ai/';
 const PRIVACY_URL_DE = LEGAL_BASE + 'datenschutz';
 const IMPRINT_URL_DE = LEGAL_BASE + 'impressum';
 const PRIVACY_URL_EN = LEGAL_BASE + 'privacy';
@@ -73,11 +73,12 @@ export default function AISettingsScreen({ onBack }) {
   const C = useColors();
   const { t } = useI18n();
 
-  const isGermanSystem = detectDeviceLanguageCode() === 'de';
-  const privacyUrl = isGermanSystem ? PRIVACY_URL_DE : PRIVACY_URL_EN;
-  const imprintUrl = isGermanSystem ? IMPRINT_URL_DE : IMPRINT_URL_EN;
-  const privacyLabel = isGermanSystem ? 'Datenschutzerklärung' : 'Privacy Policy';
-  const imprintLabel = isGermanSystem ? 'Impressum' : 'Imprint';
+  // Deutsch nur bei deutscher Systemsprache, sonst Englisch.
+  const isGerman = detectDeviceLanguageCode() === 'de';
+  const privacyUrl = isGerman ? PRIVACY_URL_DE : PRIVACY_URL_EN;
+  const imprintUrl = isGerman ? IMPRINT_URL_DE : IMPRINT_URL_EN;
+  const privacyTitle = isGerman ? 'Datenschutzerklärung' : 'Privacy Policy';
+  const imprintTitle = isGerman ? 'Impressum' : 'Imprint';
 
   const [selected, setSelected] = useState(PROVIDERS[0]);
   const [inputKey, setInputKey] = useState('');
@@ -204,11 +205,11 @@ export default function AISettingsScreen({ onBack }) {
     );
   }
 
-  async function openExternalUrl(url) {
+  async function openProviderPage() {
     try {
-      await Linking.openURL(url);
+      await Linking.openURL(info.keyUrl);
     } catch {
-      Alert.alert(t('errorTitle'), 'Die Seite konnte nicht geöffnet werden.');
+      Alert.alert(t('errorTitle'), 'Die Seite des Anbieters konnte nicht geöffnet werden.');
     }
   }
     const styles = createStyles(C);
@@ -323,10 +324,7 @@ export default function AISettingsScreen({ onBack }) {
                 </Pressable>
               </View>
 
-              <Pressable
-                onPress={() => openExternalUrl(info.keyUrl)}
-                style={styles.linkButton}
-              >
+              <Pressable onPress={openProviderPage} style={styles.linkButton}>
                 <Text style={styles.linkText}>
                   {t('aiGetKeyLink')}
                 </Text>
@@ -393,31 +391,33 @@ export default function AISettingsScreen({ onBack }) {
           </Text>
         </View>
 
+        {/* Links zu Datenschutzerklärung und Impressum (deutsch oder englisch je nach Systemsprache) */}
         <View style={styles.legalRow}>
           <Pressable
-            onPress={() => openExternalUrl(privacyUrl)}
+            onPress={() => Linking.openURL(privacyUrl)}
             accessibilityRole="link"
             style={styles.legalChip}
           >
             <Text style={styles.legalText} numberOfLines={1}>
-              {privacyLabel} ↗
+              {privacyTitle}
             </Text>
+            <Ionicons name="open-outline" size={14} color={C.accentText} />
           </Pressable>
-
           <Pressable
-            onPress={() => openExternalUrl(imprintUrl)}
+            onPress={() => Linking.openURL(imprintUrl)}
             accessibilityRole="link"
             style={styles.legalChip}
           >
             <Text style={styles.legalText} numberOfLines={1}>
-              {imprintLabel} ↗
+              {imprintTitle}
             </Text>
+            <Ionicons name="open-outline" size={14} color={C.accentText} />
           </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
-                         }
+                                        }
                   const createStyles = C => StyleSheet.create({
   screen: {
     flex: 1,
@@ -637,23 +637,23 @@ export default function AISettingsScreen({ onBack }) {
   legalRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 2,
   },
   legalChip: {
     flex: 1,
     flexDirection: 'row',
+    gap: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: C.card,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: C.cardBorder,
   },
   legalText: {
+    flexShrink: 1,
     color: C.accentText,
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13,
   },
 });
