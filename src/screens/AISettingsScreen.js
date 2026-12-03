@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import { detectDeviceLanguageCode } from '../i18n/languages';
+import { TRANSLATIONS } from '../i18n/translations';
 
 import {
   PROVIDERS,
@@ -28,7 +28,8 @@ import {
 
 // Rechtstexte (GitHub Pages, Repository linguaflow-recht, Ordner marketingos-ai):
 // deutsche Seiten bei deutscher Systemsprache, sonst die englischen.
-const LEGAL_BASE = 'https://linguaflowai.github.io/linguaflow-recht/marketingos-ai/';
+const LEGAL_BASE =
+  'https://' + 'linguaflowai' + '.github.io/' + 'linguaflow-recht/' + 'marketingos-ai/';
 const PRIVACY_URL_DE = LEGAL_BASE + 'datenschutz';
 const IMPRINT_URL_DE = LEGAL_BASE + 'impressum';
 const PRIVACY_URL_EN = LEGAL_BASE + 'privacy';
@@ -75,10 +76,9 @@ export default function AISettingsScreen({ onBack }) {
 
   // Deutsch nur bei deutscher Systemsprache, sonst Englisch.
   const isGerman = detectDeviceLanguageCode() === 'de';
+  const legalDict = isGerman ? TRANSLATIONS.de : TRANSLATIONS.en;
   const privacyUrl = isGerman ? PRIVACY_URL_DE : PRIVACY_URL_EN;
   const imprintUrl = isGerman ? IMPRINT_URL_DE : IMPRINT_URL_EN;
-  const privacyTitle = isGerman ? 'Datenschutzerklärung' : 'Privacy Policy';
-  const imprintTitle = isGerman ? 'Impressum' : 'Imprint';
 
   const [selected, setSelected] = useState(PROVIDERS[0]);
   const [inputKey, setInputKey] = useState('');
@@ -89,8 +89,7 @@ export default function AISettingsScreen({ onBack }) {
   const [testing, setTesting] = useState(false);
 
   const info = PROVIDER_INFO[selected];
-
-  useEffect(() => {
+    useEffect(() => {
     let active = true;
 
     async function loadKey() {
@@ -212,7 +211,8 @@ export default function AISettingsScreen({ onBack }) {
       Alert.alert(t('errorTitle'), 'Die Seite des Anbieters konnte nicht geöffnet werden.');
     }
   }
-    const styles = createStyles(C);
+
+  const styles = createStyles(C);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -229,8 +229,7 @@ export default function AISettingsScreen({ onBack }) {
           <Text style={styles.title}>{t('aiTitle')}</Text>
           <Text style={styles.subtitle}>{t('aiDesc')}</Text>
         </View>
-
-        <View style={styles.card}>
+               <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('aiSelectProvider')}</Text>
 
           {PROVIDERS.map(providerId => {
@@ -399,9 +398,8 @@ export default function AISettingsScreen({ onBack }) {
             style={styles.legalChip}
           >
             <Text style={styles.legalText} numberOfLines={1}>
-              {privacyTitle}
+              {legalDict.legalPrivacyTitle} ↗
             </Text>
-            <Ionicons name="open-outline" size={14} color={C.accentText} />
           </Pressable>
           <Pressable
             onPress={() => Linking.openURL(imprintUrl)}
@@ -409,15 +407,14 @@ export default function AISettingsScreen({ onBack }) {
             style={styles.legalChip}
           >
             <Text style={styles.legalText} numberOfLines={1}>
-              {imprintTitle}
+              {legalDict.legalImprintTitle} ↗
             </Text>
-            <Ionicons name="open-outline" size={14} color={C.accentText} />
           </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
-                                        }
+                  }
                   const createStyles = C => StyleSheet.create({
   screen: {
     flex: 1,
