@@ -13,7 +13,6 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Clipboard from 'expo-clipboard';
 import { useColors } from '../theme/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 import VideoRendererTestScreen from './VideoRendererTestScreen';
@@ -212,8 +211,7 @@ export default function VideoStudioScreen({
     }
 
     return payload;
-  }
-    async function handleSaveDetails(openRendererAfter) {
+  }  async function handleSaveDetails(openRendererAfter) {
     if (!product.trim()) {
       Alert.alert(t('noticeTitle'), t('studioProductPlaceholder'));
       return;
@@ -385,15 +383,9 @@ Antworte ausschließlich mit gültigem JSON:
       .join('\n\n');
 
     try {
-      await Clipboard.setStringAsync(fullText);
-    } catch {
-      // Zwischenablage optional
-    }
-
-    try {
       await Share.share({ message: fullText });
     } catch {
-      Alert.alert(t('savedTitle'), t('tiktokCopied'));
+      Alert.alert(t('noticeTitle'), fullText);
     }
   }
 
@@ -733,3 +725,5 @@ const createStyles = C => StyleSheet.create({
   secondaryButtonText: { color: C.text, fontSize: 14, fontWeight: '800' },
 });
 
+
+  
