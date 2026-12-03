@@ -168,7 +168,6 @@ function ThemeSelector() {
     </View>
   );
 }
-
 function LanguageSelector() {
   const C = useColors();
   const { languageMode, language, languages, setLocale, t } = useI18n();
@@ -460,8 +459,7 @@ function MarketingApp() {
       },
     ]);
   };
-
-  const startNewProject = () => {
+    const startNewProject = () => {
     setEditingProjectId(null);
     setName('');
     setGoal('');
@@ -517,7 +515,8 @@ function MarketingApp() {
     setEditingProjectId(null);
     setTab('projects');
   };
-    const openProject = project => {
+
+  const openProject = project => {
     setSelectedProject(project);
     setTab('video');
   };
@@ -599,7 +598,7 @@ function MarketingApp() {
           existing?.name ||
           selectedProject?.name ||
           draft.title ||
-          'Video-Projekt',
+          t('projectCreateHeading'),
         goal:
           existing?.goal ||
           selectedProject?.goal ||
@@ -642,8 +641,7 @@ function MarketingApp() {
         : current
     );
   };
-
-  if (!ready) {
+    if (!ready) {
     return (
       <SafeAreaView
         edges={['top', 'bottom']}
@@ -714,7 +712,8 @@ function MarketingApp() {
         />
       </>
     );
-}
+  }
+
   return (
     <SafeAreaView
       edges={['top', 'bottom']}
@@ -930,7 +929,6 @@ function MarketingApp() {
             </Card>
           </>
         )}
-
         {tab === 'projects' && (
           <>
             <Text
@@ -1029,7 +1027,8 @@ function MarketingApp() {
             )}
           </>
         )}
-                   {tab === 'brands' && (
+
+        {tab === 'brands' && (
           <>
             <Text
               style={{
@@ -1086,6 +1085,12 @@ function MarketingApp() {
                 project => project.brandId === item.id
               );
 
+              const displayDesc =
+                item.id === 'lingua' &&
+                (!item.description || item.description === 'Sprachlern-App')
+                  ? t('defaultBrandDesc')
+                  : item.description;
+
               return (
                 <Card key={item.id}>
                   <Text
@@ -1098,14 +1103,14 @@ function MarketingApp() {
                     {item.name}
                   </Text>
 
-                  {item.description ? (
+                  {displayDesc ? (
                     <Text
                       style={{
                         color: C.textMuted,
                         marginTop: 5,
                       }}
                     >
-                      {item.description}
+                      {displayDesc}
                     </Text>
                   ) : null}
 
@@ -1195,7 +1200,6 @@ function MarketingApp() {
                 </Card>
               );
             })}
-
             {data.projects.some(
               project =>
                 !project.brandId ||
@@ -1247,6 +1251,7 @@ function MarketingApp() {
             )}
           </>
         )}
+
         {tab === 'create' && (
           <>
             <Text
