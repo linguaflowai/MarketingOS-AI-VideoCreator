@@ -24,11 +24,6 @@ import {
   saveProviderKey,
 } from '../services/ai/keyStore';
 
-const DESCRIPTIONS = {
-  gemini: 'Empfohlener Hauptanbieter für Text, Szenen und Screenshot-Analyse',
-  groq: 'Kostenlose Reserve für schnelle Text- und Ideenentwürfe',
-};
-
 function getCheckFeedback(status, providerName) {
   switch (status) {
     case 'ok':
@@ -250,12 +245,16 @@ export default function AISettingsScreen({ onBack }) {
                       active && styles.providerBadgeActive,
                     ]}
                   >
-                    {providerId === 'gemini' ? 'Standard' : 'Reserve'}
+                    {providerId === 'gemini'
+                      ? t('aiBadgePrimary')
+                      : t('aiBadgeFallback')}
                   </Text>
                 </View>
 
                 <Text style={styles.providerDesc}>
-                  {DESCRIPTIONS[providerId]}
+                  {providerId === 'gemini'
+                    ? t('aiGeminiDesc')
+                    : t('aiGroqDesc')}
                 </Text>
               </Pressable>
             );
@@ -377,8 +376,7 @@ export default function AISettingsScreen({ onBack }) {
       </ScrollView>
     </SafeAreaView>
   );
-                                        }
-         const createStyles = C => StyleSheet.create({
+  const createStyles = C => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: C.background,
@@ -595,4 +593,5 @@ export default function AISettingsScreen({ onBack }) {
     lineHeight: 20,
   },
 });
-                         
+   }
+                  
