@@ -13,6 +13,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../theme/ThemeContext';
+import { LicensesModal } from '../components/LicensesModal';
 import { useI18n } from '../i18n/I18nContext';
 import { detectDeviceLanguageCode } from '../i18n/languages';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -80,6 +81,7 @@ export default function AISettingsScreen({ onBack }) {
   const privacyUrl = isGerman ? PRIVACY_URL_DE : PRIVACY_URL_EN;
   const imprintUrl = isGerman ? IMPRINT_URL_DE : IMPRINT_URL_EN;
 
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [selected, setSelected] = useState(PROVIDERS[0]);
   const [inputKey, setInputKey] = useState('');
   const [stored, setStored] = useState(false);
@@ -411,7 +413,29 @@ export default function AISettingsScreen({ onBack }) {
             </Text>
           </Pressable>
         </View>
+
+        {/* Open-Source-Lizenzen: öffnet ein Fenster in der App (gleiche Sprache wie die Links darüber) */}
+        <View style={[styles.legalRow, { marginTop: 8 }]}>
+          <Pressable
+            onPress={() => setLicensesOpen(true)}
+            accessibilityRole="button"
+            style={styles.legalChip}
+          >
+            <Text style={styles.legalText} numberOfLines={1}>
+              {legalDict.licensesTitle}
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
+
+      <LicensesModal
+        visible={licensesOpen}
+        onClose={() => setLicensesOpen(false)}
+        L={{
+          licensesTitle: legalDict.licensesTitle,
+          licensesClose: legalDict.licensesClose,
+        }}
+      />
     </SafeAreaView>
   );
                   }
