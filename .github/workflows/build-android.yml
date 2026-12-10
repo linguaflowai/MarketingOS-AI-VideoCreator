@@ -30,8 +30,21 @@ jobs:
       - name: Abhängigkeiten installieren
         run: npm install
 
+      - name: Lizenzen aller verwendeten Pakete erfassen
+        continue-on-error: true
+        run: node scripts/generate-licenses.mjs
+
       - name: Expo Android-Projekt erzeugen
         run: npx expo prebuild --platform android --non-interactive
+
+      - name: Native Lizenzen erfassen (Gradle-Abhängigkeiten)
+        continue-on-error: true
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > ../android-deps.txt 2>/dev/null
+          cd ..
+          node scripts/generate-native-licenses.mjs android-deps.txt
 
       - name: Android APK erstellen
         working-directory: android
