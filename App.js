@@ -23,9 +23,12 @@ import VideoRendererTestScreen from './src/screens/VideoRendererTestScreen';
 
 import {
   ThemeProvider,
+  textOnColor,
   useColors,
   useThemeMode,
 } from './src/theme/ThemeContext';
+
+import { ThemeEditorModal } from './src/components/ThemeEditorModal';
 
 import {
   I18nProvider,
@@ -60,7 +63,7 @@ function Btn({ title, onPress, secondary }) {
     >
       <Text
         style={{
-          color: secondary ? C.text : '#050914',
+          color: secondary ? C.text : textOnColor(C.accent),
           fontWeight: '800',
         }}
       >
@@ -115,12 +118,27 @@ function ThemeSelector() {
   const C = useColors();
   const { mode, setMode } = useThemeMode();
   const { t } = useI18n();
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const options = [
     ['dark', t('themeDark')],
     ['light', t('themeLight')],
     ['system', t('themeSystem')],
+    ['custom', t('themeCustom')],
   ];
+
+  const editorTexts = {
+    themeCustom: t('themeCustom'),
+    themeEditTitle: t('themeEditTitle'),
+    themePreview: t('themePreview'),
+    themePresets: t('themePresets'),
+    themeBase: t('themeBase'),
+    themeColorBg: t('themeColorBg'),
+    themeColorCard: t('themeColorCard'),
+    themeColorAccent: t('themeColorAccent'),
+    themeSave: t('save'),
+    themeCancel: t('cancel'),
+  };
 
   return (
     <View style={{ marginTop: 4 }}>
@@ -145,6 +163,7 @@ function ThemeSelector() {
               style={{
                 flex: 1,
                 paddingVertical: 11,
+                paddingHorizontal: 4,
                 borderRadius: 10,
                 alignItems: 'center',
                 backgroundColor: active ? C.accentSoft : C.card,
@@ -157,6 +176,7 @@ function ThemeSelector() {
                   color: active ? C.accentText : C.textMuted,
                   fontSize: 12,
                   fontWeight: '800',
+                  textAlign: 'center',
                 }}
               >
                 {label}
@@ -165,9 +185,43 @@ function ThemeSelector() {
           );
         })}
       </View>
+
+      {mode === 'custom' && (
+        <Pressable
+          onPress={() => setEditorOpen(true)}
+          style={{
+            marginTop: 8,
+            paddingVertical: 11,
+            borderRadius: 10,
+            alignItems: 'center',
+            backgroundColor: C.card,
+            borderWidth: 1,
+            borderColor: C.cardBorder,
+          }}
+        >
+          <Text
+            style={{
+              color: C.accentText,
+              fontSize: 12,
+              fontWeight: '800',
+            }}
+          >
+            {t('themeEditTitle')}
+          </Text>
+        </Pressable>
+      )}
+
+      <ThemeEditorModal
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        L={editorTexts}
+        baseDark={t('themeDark')}
+        baseLight={t('themeLight')}
+      />
     </View>
   );
 }
+
 function LanguageSelector() {
   const C = useColors();
   const { languageMode, language, languages, setLocale, t } = useI18n();
